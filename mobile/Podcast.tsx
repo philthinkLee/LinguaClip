@@ -15,6 +15,9 @@ import {
 } from './opml';
 import { Header, LangBar, btnSmall, btnSoft, sheet } from './ui';
 
+import { bilibiliVideo, type BilibiliVideo } from '../utils/videoUrl';
+import { isAndroidNative } from './platform/androidBridge';
+
 export type ShowRef = { url: string; pick?: Pick; title?: string; image?: string };
 
 const initialLang = (ui: string): ShowLang => {
@@ -22,7 +25,7 @@ const initialLang = (ui: string): ShowLang => {
   return SHOW_LANGS.includes(saved) ? saved : ui === 'en' ? 'ja' : 'en';
 };
 
-export const Podcast: React.FC<{ onBack: () => void; onShow: (s: ShowRef) => void; onVideo: (id: string) => void }> = ({ onBack, onShow, onVideo }) => {
+export const Podcast: React.FC<{ onBack: () => void; onShow: (s: ShowRef) => void; onVideo: (id: string, bilibili?: BilibiliVideo) => void }> = ({ onBack, onShow, onVideo }) => {
   const t = useT();
   const ui = useLang();
   const [lang, setLangState] = useState<ShowLang>(() => initialLang(ui));
@@ -39,6 +42,10 @@ export const Podcast: React.FC<{ onBack: () => void; onShow: (s: ShowRef) => voi
   };
 
   const open = async () => {
+    if (!isAndroidNative()) {
+      const video = bilibiliVideo(text);
+      if (video) return onVideo(video.id, video);
+    }
     const p = classifyPaste(text);
     setNote('');
     if (p.kind === 'youtube') return onVideo(p.id);
@@ -72,6 +79,33 @@ export const Podcast: React.FC<{ onBack: () => void; onShow: (s: ShowRef) => voi
     <>
       <Header title={t('m.podcast')} onBack={onBack} />
       <div className="px-5 pb-8 flex flex-col gap-3">
+        {!isAndroidNative() && <a className={btnSoft} href="https://www.bilibili.com/" target="_blank" rel="noreferrer">去 Bilibili 找视频</a>}
+        <p className="text-[13px] text-mute mt-3">{t('podcast.orPaste')}</p>
+        <div className={`${sheet} p-4 flex flex-col gap-2.5`}>
+          <input aria-label={t('podcast.pastePlaceholder')} value={text} onChange={e => setText(e.target.value)} placeholder={isAndroidNative() ? t('podcast.pastePlaceholder') : '粘贴 Bilibili、YouTube 或播客链接'}
+            className="h-11 rounded-[10px] border border-line px-3 text-[15px]" />
+          <div className="flex gap-2">
+            <button className={`${btnSmall} flex-1`} disabled={busy || !text.trim()} onClick={() => { void open(); }}>{t('podcast.open')}</button>
+            <button className={btnSoft} onClick={() => opmlInput.current?.click()}>{t('m.opmlImport')}</button>
+          </div>
+          <input
+            ref={opmlInput}
+            type="file"
+            accept=".opml,.xml,text/xml,application/xml"
+            className="hidden"
+            onChange={e => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void importOpmlFile(f);
+            }}
+          />
+          {note && <p role="alert" className="text-[13px] text-accent">{note}</p>}
+          {opmlNote && (
+            <p role={opmlNote.kind === 'err' ? 'alert' : 'status'} className={`text-[13px] ${opmlNote.kind === 'err' ? 'text-accent' : 'text-mute'}`}>
+              {opmlNote.text}
+            </p>
+          )}
+        </div>
         {subs.length > 0 && (
           <>
             <p className="text-[13px] text-mute">{t('m.subscribed')}</p>
@@ -110,32 +144,7 @@ export const Podcast: React.FC<{ onBack: () => void; onShow: (s: ShowRef) => voi
           ))}
         </ul>
 
-        <p className="text-[13px] text-mute mt-3">{t('podcast.orPaste')}</p>
-        <div className={`${sheet} p-4 flex flex-col gap-2.5`}>
-          <input aria-label={t('podcast.pastePlaceholder')} value={text} onChange={e => setText(e.target.value)} placeholder={t('podcast.pastePlaceholder')}
-            className="h-11 rounded-[10px] border border-line px-3 text-[15px]" />
-          <div className="flex gap-2">
-            <button className={`${btnSmall} flex-1`} disabled={busy || !text.trim()} onClick={() => { void open(); }}>{t('podcast.open')}</button>
-            <button className={btnSoft} onClick={() => opmlInput.current?.click()}>{t('m.opmlImport')}</button>
-          </div>
-          <input
-            ref={opmlInput}
-            type="file"
-            accept=".opml,.xml,text/xml,application/xml"
-            className="hidden"
-            onChange={e => {
-              const f = e.target.files?.[0];
-              e.target.value = '';
-              if (f) void importOpmlFile(f);
-            }}
-          />
-          {note && <p role="alert" className="text-[13px] text-accent">{note}</p>}
-          {opmlNote && (
-            <p role={opmlNote.kind === 'err' ? 'alert' : 'status'} className={`text-[13px] ${opmlNote.kind === 'err' ? 'text-accent' : 'text-mute'}`}>
-              {opmlNote.text}
-            </p>
-          )}
-        </div>
+
       </div>
     </>
   );

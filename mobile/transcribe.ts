@@ -57,7 +57,7 @@ function httpError(status: number, body: string): string {
 export type Source = { file: Blob; name: string } | { url: string };
 
 // One request, one answer. An abort rejects with the AbortError itself.
-export async function transcribe(source: Source, lang: string, signal: AbortSignal): Promise<GroqResp> {
+export async function transcribe(source: Source, lang: string, signal: AbortSignal, live = false): Promise<GroqResp> {
   const openai = webProvider() === 'openai';
   const key = transcriptionKey();
   if (openai && !globalThis.isSecureContext) throw new Error('cloud:请使用 HTTPS 或 localhost 连接');
@@ -83,7 +83,8 @@ export async function transcribe(source: Source, lang: string, signal: AbortSign
   let res: Response;
   let text: string;
   try {
-    res = await fetch(openai ? '/api/transcribe' : GROQ_ENDPOINT, { method: 'POST', headers: { ...(openai ? { 'X-LinguaClip': 'web' } : {}), Authorization: `Bearer ${key}` }, body, signal });
+    const endpoint = openai ? (live ? 'https://api.openai.com/v1/audio/transcriptions' : '/api/transcribe') : GROQ_ENDPOINT;
+    res = await fetch(endpoint, { method: 'POST', headers: { ...(openai && !live ? { 'X-LinguaClip': 'web' } : {}), Authorization: `Bearer ${key}` }, body, signal });
     text = await res.text();
   } catch (err) {
     if (signal.aborted) throw err;

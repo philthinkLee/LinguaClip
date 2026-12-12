@@ -25,6 +25,7 @@ import {
   type LaunchTarget,
 } from './launchIntent';
 import { Home } from './Home';
+import type { BilibiliVideo } from '../utils/videoUrl';
 import { YouTubePlayer } from './YouTubePlayer';
 import { Podcast, type ShowRef } from './Podcast';
 import { Episodes } from './Episodes';
@@ -53,7 +54,7 @@ import { btnPlain, errText } from './ui';
 type Page =
   | { name: 'home' }
   | { name: 'podcast' }
-  | { name: 'youtube'; id: string }
+  | { name: 'youtube'; id: string; bilibili?: BilibiliVideo }
   | { name: 'episodes'; show: ShowRef }
   | { name: 'review' }
   | { name: 'cards' }
@@ -459,9 +460,9 @@ export function App() {
   }
   switch (page.name) {
     case 'podcast':
-      return wrap(<Podcast onBack={home} onVideo={id => navigate({ name: 'youtube', id })} onShow={show => navigate({ name: 'episodes', show })} />);
+      return wrap(<Podcast onBack={home} onVideo={(id, bilibili) => navigate({ name: 'youtube', id, bilibili })} onShow={show => navigate({ name: 'episodes', show })} />);
     case 'youtube':
-      return wrap(<YouTubePlayer onImported={home} key={page.id} id={page.id} onBack={() => navigate({ name: 'podcast' })} />);
+      return wrap(<YouTubePlayer bilibili={page.bilibili} onImported={home} key={page.id + ':' + (page.bilibili?.page ?? '')} id={page.id} onBack={() => navigate({ name: 'podcast' })} />);
     case 'episodes':
       return wrap(<Episodes key={page.show.url} show={page.show} records={records} onBack={() => navigate({ name: 'podcast' })} onOpen={open} onNeedKey={needKey} />);
     case 'settings':
