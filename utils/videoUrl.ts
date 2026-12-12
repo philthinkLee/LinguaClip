@@ -42,3 +42,20 @@ export function youtubeVideoIdFromUrl(input: string): string | null {
     return null;
   }
 }
+
+export interface BilibiliVideo { id: string; page: number; short: boolean }
+
+export function bilibiliVideo(input: string): BilibiliVideo | null {
+  try {
+    const url = new URL(input.trim());
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.port) return null;
+    if (url.hostname === 'b23.tv') {
+      const id = /^\/([A-Za-z0-9]+)\/?$/.exec(url.pathname)?.[1];
+      return id ? { id, page: 1, short: true } : null;
+    }
+    if (!matchesDomain(url.hostname, 'bilibili.com')) return null;
+    const id = /^\/video\/(BV[A-Za-z0-9]{10}|av[1-9]\d*)\/?$/.exec(url.pathname)?.[1];
+    const page = Number(url.searchParams.get('p') || 1);
+    return id && Number.isSafeInteger(page) && page > 0 ? { id, page, short: false } : null;
+  } catch { return null; }
+}

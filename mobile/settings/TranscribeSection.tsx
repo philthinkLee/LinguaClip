@@ -5,7 +5,7 @@ import { CLOUD, androidCloudArgs, getTranscribeConfig, saveTranscribeConfig, typ
 import { useT } from '../../utils/i18n';
 import { btnPrimary, sheet } from '../ui';
 import { isAndroidNative } from '../platform/androidBridge';
-import { groqKey } from '../transcribe';
+import { webProvider, transcriptionKey, getOpenAIKey, setOpenAIKey } from '../transcribe';
 import { Chips } from './Chips';
 
 export const field = 'h-11 rounded-[10px] border border-line px-3 text-[15px] w-full bg-page';
@@ -29,6 +29,8 @@ export const TranscribeSection: React.FC<{ needKey: boolean; onBack?: () => void
   const [trCfg, setTrCfg] = useState<TranscribeConfig>(getTranscribeConfig);
   const [provider, setProvider] = useState<AndroidProvider>(() => resolveAndroidMode(getTranscribeConfig()));
 
+  const [web, setWeb] = useState(webProvider);
+  const [key, setKey] = useState(getOpenAIKey);
   const selectProvider = (mode: AndroidProvider) => {
     setProvider(mode);
     const next = { ...getTranscribeConfig(), mode };
@@ -47,18 +49,18 @@ export const TranscribeSection: React.FC<{ needKey: boolean; onBack?: () => void
   };
 
   const needKeyText = !android || provider === 'cloud'
-    ? t('m.w3NeedKeyProvider', { provider: 'Groq' })
+    ? t('m.w3NeedKeyProvider', { provider: !android && web === 'openai' ? 'OpenAI' : 'Groq' })
     : provider === 'bailian'
       ? t('m.w3NeedKeyProvider', { provider: t('transcribe.bailian') })
       : t('m.w3NeedKeyCustom');
-  const hasKeyNow = android ? !!androidCloudArgs(trCfg) : !!groqKey();
+  const hasKeyNow = android ? !!androidCloudArgs(trCfg) : !!transcriptionKey();
 
   return (
     <section className="flex flex-col gap-2">
       <p data-testid="settings-no-key-tip" className={`${sheet} px-4 py-3 mb-1 text-[13px] text-mute leading-relaxed shadow-card`}>
         {t('m.w3SettingsNoKeyBanner')}
       </p>
-      <p className="text-[13px] text-mute">{t(android ? 'm.transcribeTitle' : 'm.groqTitle')}</p>
+      <p className="text-[13px] text-mute">{t('m.transcribeTitle')}</p>
       {needKey && (
         <div className="flex flex-col gap-2">
           <p role="alert" className="text-[13px] text-accent px-1">{needKeyText}</p>
@@ -76,7 +78,16 @@ export const TranscribeSection: React.FC<{ needKey: boolean; onBack?: () => void
           { value: 'custom', label: t('m.providerCustom') },
         ]} />
       )}
-      {(!android || provider === 'cloud') && (
+      {!android && <Chips label={t('m.transcribeTitle')} value={web} options={[
+        { value: 'groq', label: 'Groq' }, { value: 'openai', label: 'OpenAI' },
+      ]} onChange={value => { localStorage.setItem('linguaclip_web_stt', value); setWeb(value); }} />}
+      {!android && web === 'openai' && <label className={sheet + ' p-4'}>
+        OpenAI API Key · whisper-1
+        <input type="password" autoComplete="off" className={field} value={key}
+          onChange={e => { setOpenAIKey(e.target.value); setKey(e.target.value); }} />
+        <small>密钥仅在当前页面有效。转录时由本机服务转发给 OpenAI，按 API 用量计费。</small>
+      </label>}
+      {((!android && web === 'groq') || (android && provider === 'cloud')) && (
         <div className={`${sheet} px-4 py-3.5 flex flex-col gap-2.5`}>
           <label htmlFor="groq" className="text-[15px] font-medium">{t('m.groqKeyLabel')}</label>
           <input id="groq" type="text" autoComplete="off" className={keyField} placeholder={CLOUD.cloud.placeholder} value={trCfg.groqKey}

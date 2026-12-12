@@ -14,7 +14,7 @@ import * as VideoStorage from '../utils/videoStorage';
 import { cleanUp, writeSrt } from './cleanup';
 import { deleteCacheTexts, releaseSrc, writeCacheText } from './platform/desktop';
 import { deleteAudio, getAudio, outsideRestore, putAudio } from './store';
-import { MAX_BYTES, groqKey, transcribe, type Source } from './transcribe';
+import { MAX_BYTES, transcriptionKey, transcribe, type Source } from './transcribe';
 
 export type { PodcastImport };
 // Error codes on importJob.error besides the transcribe.ts ones.
@@ -58,7 +58,7 @@ function pending(id: string, label: string, source: string, lang: string, podcas
 // record id once the record and the file are stored; transcription goes on.
 export async function importFile(file: File, lang: string): Promise<string> {
   if (file.size > MAX_BYTES) throw new Error('file:toolarge');
-  if (!groqKey()) throw new Error('cloud:nokey');
+  if (!transcriptionKey()) throw new Error('cloud:nokey');
   const id = crypto.randomUUID();
   const source = `blob:${id}`;
   // Record first, then the file: a sweep never sees a file without its record.
@@ -75,7 +75,7 @@ export async function importFile(file: File, lang: string): Promise<string> {
 }
 
 export async function importEpisode(ep: PodcastImport): Promise<string> {
-  if (!groqKey()) throw new Error('cloud:nokey');
+  if (!transcriptionKey()) throw new Error('cloud:nokey');
   await VideoStorage.updateVideoRecord(pending(ep.id, ep.title, ep.audio, ep.lang, ep.podcast));
   notify();
   void run(ep.id);
