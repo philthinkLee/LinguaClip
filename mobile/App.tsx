@@ -461,7 +461,7 @@ export function App() {
     case 'podcast':
       return wrap(<Podcast onBack={home} onVideo={id => navigate({ name: 'youtube', id })} onShow={show => navigate({ name: 'episodes', show })} />);
     case 'youtube':
-      return wrap(<YouTubePlayer key={page.id} id={page.id} onBack={() => navigate({ name: 'podcast' })} />);
+      return wrap(<YouTubePlayer onImported={home} key={page.id} id={page.id} onBack={() => navigate({ name: 'podcast' })} />);
     case 'episodes':
       return wrap(<Episodes key={page.show.url} show={page.show} records={records} onBack={() => navigate({ name: 'podcast' })} onOpen={open} onNeedKey={needKey} />);
     case 'settings':

@@ -11,7 +11,7 @@ import { asrOf } from '../pro/podcastShows';
 import { epKey, episodeName, parseFeed, type Show } from '../pro/podcastFeed';
 import { useBackClose } from './backClose';
 import { cancelImport, importEpisode, retryImport, subscribeImports } from './importAudio';
-import { MAX_BYTES, NO_MEDIA, groqKey } from './transcribe';
+import { MAX_BYTES, NO_MEDIA, transcriptionKey } from './transcribe';
 import { getVideoRecord } from '../utils/videoStorage';
 import {
   addPodcastSub,
@@ -115,7 +115,7 @@ export const Episodes: React.FC<{ show: ShowRef; records: VideoRecord[]; onBack:
     }).catch(console.error);
   }), [onOpen]);
 
-  const hasKey = android ? !!androidCloudArgs() : !!groqKey();
+  const hasKey = android ? !!androidCloudArgs() : !!transcriptionKey();
 
   const noKeyBanner = !hasKey && (
     <div data-testid="episodes-no-key-banner" className="mx-5 mb-3 px-4 py-3 bg-page rounded-2xl shadow-card flex flex-col gap-2.5">

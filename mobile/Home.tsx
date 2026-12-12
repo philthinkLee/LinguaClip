@@ -8,7 +8,7 @@ import { useT } from '../utils/i18n';
 import { androidCloudArgs } from '../utils/transcribeConfig';
 import { patchVideoRecord, updateVideoWith } from '../utils/videoStorage';
 import { importFile, retryImport } from './importAudio';
-import { groqKey } from './transcribe';
+import { transcriptionKey } from './transcribe';
 import { Starter } from './Starter';
 import { audioIds } from './store';
 import { blobId } from './backup';
@@ -202,7 +202,7 @@ export const Home: React.FC<{
   useEffect(() => {
     const saved = getPendingImport();
     if (!saved?.waitingForKey) return;
-    const hasKeyNow = android ? !!androidCloudArgs() : !!groqKey();
+    const hasKeyNow = android ? !!androidCloudArgs() : !!transcriptionKey();
     if (saved.kind === 'android') {
       clearPendingImport();
       if (hasKeyNow) {

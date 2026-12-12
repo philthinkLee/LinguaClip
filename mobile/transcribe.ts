@@ -5,13 +5,17 @@
 import { getTranscribeConfig } from '../utils/transcribeConfig';
 import type { GroqResp } from './cleanup';
 
-const URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
+const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const MODEL = 'whisper-large-v3-turbo';
 // Groq's free tier, for an upload and for a link alike (measured 10-10).
 export const MAX_BYTES = 26214400;
 
 // Settings → Groq key. Read the field itself: cloudKey() is empty while mode is 'local'.
-export const groqKey = () => getTranscribeConfig().groqKey.trim();
+export const webProvider = () => localStorage.getItem('linguaclip_web_stt') === 'openai' ? 'openai' : 'groq';
+let sessionKey = '';
+export const getOpenAIKey = () => sessionKey;
+export function setOpenAIKey(value: string) { sessionKey = value.trim(); }
+export const transcriptionKey = () => webProvider() === 'openai' ? sessionKey : getTranscribeConfig().groqKey.trim();
 
 // anchor.fm play links carry the real address, URL-encoded, at the end.
 export function anchorUrl(url: string): string | null {
@@ -54,13 +58,23 @@ export type Source = { file: Blob; name: string } | { url: string };
 
 // One request, one answer. An abort rejects with the AbortError itself.
 export async function transcribe(source: Source, lang: string, signal: AbortSignal): Promise<GroqResp> {
-  const key = groqKey();
+  const openai = webProvider() === 'openai';
+  const key = transcriptionKey();
+  if (openai && !globalThis.isSecureContext) throw new Error('cloud:请使用 HTTPS 或 localhost 连接');
   if (!key) throw new Error('cloud:nokey');
   if ('file' in source && source.file.size > MAX_BYTES) throw new Error('file:toolarge');
   const body = new FormData();
   if ('file' in source) body.append('file', source.file, source.name);
-  else body.append('url', await resolveUrl(source.url, signal));
-  body.append('model', MODEL);
+  else if (openai) {
+    const media = await fetch(anchorUrl(source.url) ?? source.url, { signal });
+    if (!media.ok) throw new Error(NO_MEDIA);
+    if (Number(media.headers.get('content-length')) > MAX_BYTES) throw new Error('file:toolarge');
+    const file = await media.blob();
+    if (file.size > MAX_BYTES) throw new Error('file:toolarge');
+    const ext = /\.(m4a|mp3|wav|ogg|flac|webm|mp4)$/i.exec(new URL(media.url).pathname)?.[1];
+    body.append('file', file, 'episode.' + (ext ?? (file.type.includes('mp4') ? 'm4a' : 'mp3')));
+  } else body.append('url', await resolveUrl(source.url, signal));
+  body.append('model', openai ? 'whisper-1' : MODEL);
   body.append('response_format', 'verbose_json');
   body.append('timestamp_granularities[]', 'word');
   body.append('timestamp_granularities[]', 'segment');
@@ -69,7 +83,7 @@ export async function transcribe(source: Source, lang: string, signal: AbortSign
   let res: Response;
   let text: string;
   try {
-    res = await fetch(URL, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body, signal });
+    res = await fetch(openai ? '/api/transcribe' : GROQ_ENDPOINT, { method: 'POST', headers: { ...(openai ? { 'X-LinguaClip': 'web' } : {}), Authorization: `Bearer ${key}` }, body, signal });
     text = await res.text();
   } catch (err) {
     if (signal.aborted) throw err;

@@ -141,6 +141,19 @@ const froms = w => w.map(x => [x.w, x.from]);
   assert.equal(await code(C.transcribe({ url: 'https://x/a.mp3' }, 'en', sig)), 'cloud:quota:Rate limit');
   globalThis.fetch = async u => { if (String(u).includes('groq')) throw new TypeError('Failed to fetch'); return new Response(''); };
   assert.equal(await code(C.transcribe({ url: 'https://x/a.mp3' }, 'en', sig)), 'cloud:network:Failed to fetch');
+  store.linguaclip_web_stt = 'openai';
+  C.setOpenAIKey('unit-test-only');
+  globalThis.isSecureContext = true;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/api/transcribe');
+    assert.equal(options.headers.Authorization, 'Bearer unit-test-only');
+    assert.equal(options.body.get('model'), 'whisper-1');
+    assert.equal(options.body.get('file').name, 'track.m4a');
+    assert.deepEqual(options.body.getAll('timestamp_granularities[]'), ['word', 'segment']);
+    return Response.json({ words: [], segments: [] });
+  };
+  assert.deepEqual(await C.transcribe({ file: new Blob(['test']), name: 'track.m4a' }, 'en', sig), { words: [], segments: [] });
+
 }
 
 console.log('mobile cleanup: all good');
