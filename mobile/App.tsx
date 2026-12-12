@@ -25,6 +25,7 @@ import {
   type LaunchTarget,
 } from './launchIntent';
 import { Home } from './Home';
+import { YouTubePlayer } from './YouTubePlayer';
 import { Podcast, type ShowRef } from './Podcast';
 import { Episodes } from './Episodes';
 import { Settings } from './Settings';
@@ -52,6 +53,7 @@ import { btnPlain, errText } from './ui';
 type Page =
   | { name: 'home' }
   | { name: 'podcast' }
+  | { name: 'youtube'; id: string }
   | { name: 'episodes'; show: ShowRef }
   | { name: 'review' }
   | { name: 'cards' }
@@ -65,7 +67,7 @@ type PendingLaunch = { go: LaunchTarget; fromUrl: boolean; id: number };
 const SHARE_DEDUPE_MS = 3000;
 
 function activeTabOf(p: Page): TabId {
-  if (p.name === 'podcast' || p.name === 'episodes') return 'podcast';
+  if (p.name === 'podcast' || p.name === 'youtube' || p.name === 'episodes') return 'podcast';
   if (p.name === 'review' || p.name === 'cards') return 'review';
   if (p.name === 'settings') return 'settings';
   return 'home';
@@ -73,7 +75,7 @@ function activeTabOf(p: Page): TabId {
 
 function pageBackTarget(p: Page): Page | null {
   if (p.name === 'study' || p.name === 'picture') return p.back;
-  if (p.name === 'episodes') return { name: 'podcast' };
+  if (p.name === 'youtube' || p.name === 'episodes') return { name: 'podcast' };
   if (p.name === 'cards') return { name: 'review' };
   if (p.name === 'settings') return p.back ?? { name: 'home' };
   if (p.name === 'podcast' || p.name === 'review') return { name: 'home' };
@@ -83,7 +85,7 @@ function pageBackTarget(p: Page): Page | null {
 function pageDepth(p: Page): number {
   if (p.name === 'home') return 0;
   if (p.name === 'podcast' || p.name === 'review') return 1;
-  if (p.name === 'episodes' || p.name === 'cards') return 2;
+  if (p.name === 'youtube' || p.name === 'episodes' || p.name === 'cards') return 2;
   if (p.name === 'settings') return p.back ? pageDepth(p.back) + 1 : 1;
   return pageDepth(p.back) + 1;
 }
@@ -240,6 +242,14 @@ export function App() {
         const code = e instanceof Error ? e.message : String(e);
         setShareNote(errText(code));
       }
+      return;
+    }
+    if (intent.kind === 'youtube') {
+      navigate({ name: 'youtube', id: intent.id });
+      return;
+    }
+    if (intent.kind === 'youtubeInvalid') {
+      setShareNote(t('podcast.youtubeInvalid'));
       return;
     }
     if (intent.kind === 'feed') {
@@ -449,7 +459,9 @@ export function App() {
   }
   switch (page.name) {
     case 'podcast':
-      return wrap(<Podcast onBack={home} onShow={show => navigate({ name: 'episodes', show })} />);
+      return wrap(<Podcast onBack={home} onVideo={id => navigate({ name: 'youtube', id })} onShow={show => navigate({ name: 'episodes', show })} />);
+    case 'youtube':
+      return wrap(<YouTubePlayer key={page.id} id={page.id} onBack={() => navigate({ name: 'podcast' })} />);
     case 'episodes':
       return wrap(<Episodes key={page.show.url} show={page.show} records={records} onBack={() => navigate({ name: 'podcast' })} onOpen={open} onNeedKey={needKey} />);
     case 'settings':

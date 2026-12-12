@@ -369,3 +369,7 @@ export async function shadowTranscribe(args: ShadowTranscribeArgs): Promise<Shad
     args.signal?.removeEventListener('abort', onAbort);
   }
 }
+
+export async function openExternal(url: string): Promise<void> {
+  window.open(url, '_blank', 'noopener,noreferrer');
+}

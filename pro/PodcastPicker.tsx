@@ -4,6 +4,8 @@ import type { VideoRecord } from '../types';
 import { Btn, Card, Seg, inputCls } from '../components/ui';
 import { dialog } from '../components/Dialog';
 import * as VideoStorage from '../utils/videoStorage';
+import { YouTubePlayer } from '../mobile/YouTubePlayer';
+import AddVideo from '../components/AddVideo';
 import { startPodcastImport, subscribeImportJobs } from '../utils/importJob';
 import { getWatchPrefs, saveWatchPrefs } from '../utils/storage';
 import { getLang, useLang, useT } from '../utils/i18n';
@@ -21,7 +23,7 @@ import { getPodcastSubs, mergePodcastSubs, parseOpml, removePodcastSub, type Pod
 
 const PAGE = 50;
 type Opened = { url: string; pick?: Pick; state: 'loading' | 'error' | 'ready'; show?: Show };
-type Note = 'closed' | 'bad' | null;
+type Note = 'youtubeInvalid' | 'closed' | 'bad' | null;
 
 const langLabel = (l: string, ui: string) => {
   try { return new Intl.DisplayNames([ui === 'zh' ? 'zh-CN' : 'en'], { type: 'language' }).of(l) ?? l; } catch { return l; }
@@ -45,6 +47,7 @@ const PodcastPicker: React.FC<{ onClose?: () => void; onOpen: (r: VideoRecord) =
   const setLang = (l: ShowLang) => { setLangState(l); saveWatchPrefs({ podLang: l }); };
   const [opened, setOpened] = useState<Opened | null>(null);
   const [asr, setAsr] = useState<string | null>(null); // a pasted show's transcript language, when changed
+  const [videoId, setVideoId] = useState('');
   const [paste, setPaste] = useState('');
   const [note, setNote] = useState<{ kind: Note; name?: string }>({ kind: null });
   const [limit, setLimit] = useState(PAGE);
@@ -84,6 +87,14 @@ const PodcastPicker: React.FC<{ onClose?: () => void; onOpen: (r: VideoRecord) =
   const retry = () => { if (opened) open(opened.url || resolvePaste() || '', opened.pick); };
   const resolvePaste = (): string | Promise<string> | null => {
     const p = classifyPaste(paste);
+    if (p.kind === 'youtube') {
+      setVideoId(p.id);
+      return null;
+    }
+    if (p.kind === 'youtubeInvalid') {
+      setNote({ kind: 'youtubeInvalid' });
+      return null;
+    }
     if (p.kind === 'apple') return appleFeed(p.id);
     if (p.kind === 'feed') return p.url;
     setNote(p.kind === 'closed' ? { kind: 'closed', name: p.name } : { kind: 'bad' });
@@ -189,7 +200,7 @@ const PodcastPicker: React.FC<{ onClose?: () => void; onOpen: (r: VideoRecord) =
         </Btn>
       </form>
       <p className={`text-xs leading-relaxed ${note.kind ? 'text-ink' : 'text-mute'}`} aria-live="polite">
-        {note.kind === 'closed' ? t('podcast.closed', { name: note.name ?? '' }) : note.kind === 'bad' ? t('podcast.bad') : opmlMsg ?? t('podcast.pasteHint')}
+        {note.kind === 'youtubeInvalid' ? t('podcast.youtubeInvalid') : note.kind === 'closed' ? t('podcast.closed', { name: note.name ?? '' }) : note.kind === 'bad' ? t('podcast.bad') : opmlMsg ?? t('podcast.pasteHint')}
       </p>
       {subs.length > 0 && (
         <div className="pt-1 flex flex-col gap-2">
@@ -263,6 +274,15 @@ const PodcastPicker: React.FC<{ onClose?: () => void; onOpen: (r: VideoRecord) =
       {t('podcast.footer')}
     </p>
   );
+
+  // 浏览器预览没有原生下载命令，和手机端共用在线播放页。
+  if (videoId && ('__MOCK__' in window || !('__TAURI_INTERNALS__' in window))) {
+    return <div className="fixed inset-0 z-[60] overflow-y-auto bg-page" role="dialog" aria-label="YouTube">
+      <div className="max-w-3xl mx-auto"><YouTubePlayer id={videoId} onBack={() => setVideoId('')} /></div>
+    </div>;
+  }
+  if (videoId) return <AddVideo initialUrl={'https://www.youtube.com/watch?v=' + videoId} initialPath={null} initialSrt={null}
+    onClose={() => { setVideoId(''); onClose?.(); }} onPractice={onOpen} />;
 
   if (!onClose) {
     return (

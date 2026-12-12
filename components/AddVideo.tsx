@@ -54,18 +54,19 @@ function formatMb(bytes: number): number {
 }
 
 type Props = {
+  initialUrl?: string;
   initialPath: string | null;
   initialSrt: string | null;
   onClose: () => void;
   onPractice: (record: VideoRecord) => void | Promise<void>;
 };
 
-const AddVideo: React.FC<Props> = ({ initialPath, initialSrt, onClose, onPractice }) => {
+const AddVideo: React.FC<Props> = ({ initialUrl, initialPath, initialSrt, onClose, onPractice }) => {
   const t = useT();
   const [path, setPath] = useState<string | null>(initialPath);
   const [srt, setSrt] = useState<string | null>(initialSrt);
   const [tools, setTools] = useState<ImportTools | null>(null);
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(initialUrl ?? '');
   const [lang, setLangState] = useState(loadImportLang);
   const [quality, setQuality] = useState<ImportQuality>(1080);
   const [busy, setBusy] = useState(false);

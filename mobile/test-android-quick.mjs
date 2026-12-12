@@ -42,6 +42,7 @@ await test('A8-2 Android CSP img-src allows blob:', () => {
       return [dir, vals];
     }),
   );
+  assert.deepEqual(directives.get('frame-src'), ['https://www.youtube-nocookie.com']);
   const imgSrc = directives.get('img-src') || [];
   const mediaSrc = directives.get('media-src') || [];
   const scriptSrc = directives.get('script-src') || [];

@@ -1,14 +1,12 @@
 // Pure helpers for Android system share intake (M1.4):
 // classifies incoming ACTION_SEND payloads (audio/video URI or podcast link text)
 // and sanitizes external titles/text as plain strings (never HTML).
-import { classifyPaste } from '../pro/podcastFeed';
+import { classifyPaste, type Pasted } from '../pro/podcastFeed';
 import type { SharePayload } from './platform/androidBridge';
 
 export type ShareIntent =
   | { kind: 'media'; uri: string; mime: string }
-  | { kind: 'feed'; url: string }
-  | { kind: 'apple'; id: string }
-  | { kind: 'closed'; name: string }
+  | Exclude<Pasted, { kind: 'bad' }>
   | { kind: 'unsupported' };
 
 const DEFAULT_MAX_LEN = 160;

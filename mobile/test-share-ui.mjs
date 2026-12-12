@@ -179,3 +179,9 @@ for (const lang of ['zh', 'en']) {
 }
 
 console.log('mobile/test-share-ui.mjs ok');
+
+// Android 分享内容可能带标题、换行和中文标点。
+assert.deepEqual(classifySharePayload({ kind: 'text', text: '推荐视频\nhttps://youtu.be/jNQXAC9IVRw?si=abc。' }),
+  { kind: 'youtube', id: 'jNQXAC9IVRw' });
+assert.deepEqual(classifySharePayload({ kind: 'text', text: 'https://www.youtube.com/playlist?list=PL123' }),
+  { kind: 'youtubeInvalid' });

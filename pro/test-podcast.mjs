@@ -18,7 +18,21 @@ await build({ stdin: { contents: "export * from './pro/podcastFeed'; export { SH
   } }] });
 const P = await import(out);
 
-// --- the paste box ---
+// 视频与订阅源分流，链接里的播放列表和跟踪参数不传入播放器。
+for (const link of [
+  'www.youtube.com/watch?v=jNQXAC9IVRw&list=PL123',
+  'youtu.be/jNQXAC9IVRw?si=abc',
+  'm.youtube.com/shorts/jNQXAC9IVRw',
+  'music.youtube.com/watch?v=jNQXAC9IVRw',
+  'youtube.com/live/jNQXAC9IVRw',
+  'youtube.com/embed/jNQXAC9IVRw',
+]) assert.deepEqual(P.classifyPaste(' https://' + link + ' '), { kind: 'youtube', id: 'jNQXAC9IVRw' });
+for (const link of ['youtube.com/playlist?list=123', 'youtube.com/@abc', 'youtu.be/short', 'youtube.com/watch?v=1234567890!']) {
+  assert.deepEqual(P.classifyPaste('https://' + link), { kind: 'youtubeInvalid' });
+}
+assert.equal(P.classifyPaste('https://youtube.com.example.org/rss').kind, 'feed');
+assert.equal(P.classifyPaste('https://example.org/feed?source=youtube.com').kind, 'feed');
+
 assert.deepEqual(P.classifyPaste('https://podcasts.apple.com/cn/podcast/coffee-break-spanish/id201598403'), { kind: 'apple', id: '201598403' });
 assert.deepEqual(P.classifyPaste(' https://podcasts.apple.com/us/podcast/x/id1234?i=1000650000000 '), { kind: 'apple', id: '1234' }, 'an episode link: the show');
 assert.deepEqual(P.classifyPaste('https://open.spotify.com/show/5Y1…'), { kind: 'closed', name: 'Spotify' });

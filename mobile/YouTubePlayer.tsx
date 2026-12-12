@@ -1,0 +1,57 @@
+import React, { useState } from 'react';
+import { useT } from '../utils/i18n';
+import { parseSRT } from '../utils/srtParser';
+import { openExternal } from './platform/desktop';
+import { Header, btnSmall, btnSoft } from './ui';
+
+export function YouTubePlayer({ id, onBack }: { id: string; onBack: () => void }) {
+  const t = useT();
+  const [lines, setLines] = useState<ReturnType<typeof parseSRT>>([]);
+  const [error, setError] = useState(false);
+  const [cue, setCue] = useState({ index: -1, start: 0, revision: 0 });
+  const load = async (file: File) => {
+    try {
+      if (file.size > 2 * 1024 * 1024) throw new Error();
+      const next = parseSRT(await file.text());
+      if (!next.length) throw new Error();
+      setLines(next);
+      setCue(prev => ({ ...prev, index: -1 }));
+      setError(false);
+    } catch {
+      setError(true);
+    }
+  };
+
+  // 只加载固定来源的播放器。字幕留在设备上，重复点同一句也可重新播放。
+  const src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(id)
+    + '?playsinline=1' + (cue.revision ? '&autoplay=1&start=' + cue.start : '');
+  return <>
+    <Header title="YouTube" onBack={onBack} />
+    <div className="sticky top-0 z-10 bg-black">
+      <iframe key={cue.revision} title="YouTube" src={src} className="w-full aspect-video min-h-[200px] max-h-[50vh]"
+        referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+    </div>
+    <div className="px-5 py-4 flex flex-col gap-3">
+      <p className="text-sm text-mute">{t('podcast.youtubeHint')}</p>
+      <div className="flex flex-wrap gap-2">
+        <label className={btnSmall + ' inline-flex items-center cursor-pointer focus-within:ring'}>
+          {t('podcast.youtubeSrt')}
+          <input type="file" accept=".srt" className="sr-only" onChange={e => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void load(file);
+          }} />
+        </label>
+        <button className={btnSoft} onClick={() => void openExternal('https://www.youtube.com/watch?v=' + id)}>
+          {t('podcast.youtubeOpen')}
+        </button>
+      </div>
+      {error && <p role="alert">{t('podcast.youtubeSrtError')}</p>}
+      {lines.map((line, index) => <button key={line.id} aria-current={cue.index === index}
+        className={'text-left py-2 border-b border-line ' + (cue.index === index ? 'text-accent' : '')}
+        onClick={() => setCue(prev => ({ index, start: Math.floor(line.startTime), revision: prev.revision + 1 }))}>
+        {line.text}
+      </button>)}
+    </div>
+  </>;
+}

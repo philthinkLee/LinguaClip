@@ -226,3 +226,20 @@ LinguaClip 完全开源，协议 [AGPL-3.0](LICENSE)：可以自由使用、修�
 本项目积极参与并认可 [LINUX DO 社区](https://linux.do)。
 
 从源码运行需要 Node.js 和 [Rust](https://www.rust-lang.org/tools/install)：`npm install` 后 `npx tauri dev`，打包用 `npx tauri build`。
+
+### 从播客页打开 YouTube 单个视频
+
+在播客页粘贴 YouTube 视频地址，或在 Android 上把视频链接分享到应用。支持普通视频、短链、Shorts、直播和嵌入链接。带播放列表参数时只打开当前视频。频道和纯播放列表暂不支持。
+
+桌面应用沿用「添加视频」的画质、下载和转录设置。手机 Web、Android 和桌面浏览器预览采用在线播放，可选择本地 SRT 文件（最大 2 MiB），点字幕按整秒跳转。字幕保留在当前页面，不上传。在线模式不自动下载、转录或写入练习库。视频禁止嵌入时可点「在 YouTube 打开」。
+
+`utils/videoUrl.ts` 与 `pro/podcastFeed.ts` 在请求订阅源前区分视频和播客。播放器只接收校验后的视频 ID，Android 仅允许从 YouTube 隐私增强域名嵌入播放。
+
+```mermaid
+flowchart LR
+    A[播客粘贴或系统分享] --> B{链接分类}
+    B -->|Apple 或 RSS| C[节目单集列表]
+    B -->|单个 YouTube 视频| D{运行平台}
+    D -->|桌面应用| E[PodcastPicker → AddVideo 导入]
+    D -->|Android 或浏览器| F[YouTubePlayer 在线播放和本地字幕]
+```

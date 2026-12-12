@@ -22,7 +22,7 @@ const initialLang = (ui: string): ShowLang => {
   return SHOW_LANGS.includes(saved) ? saved : ui === 'en' ? 'ja' : 'en';
 };
 
-export const Podcast: React.FC<{ onBack: () => void; onShow: (s: ShowRef) => void }> = ({ onBack, onShow }) => {
+export const Podcast: React.FC<{ onBack: () => void; onShow: (s: ShowRef) => void; onVideo: (id: string) => void }> = ({ onBack, onShow, onVideo }) => {
   const t = useT();
   const ui = useLang();
   const [lang, setLangState] = useState<ShowLang>(() => initialLang(ui));
@@ -41,6 +41,8 @@ export const Podcast: React.FC<{ onBack: () => void; onShow: (s: ShowRef) => voi
   const open = async () => {
     const p = classifyPaste(text);
     setNote('');
+    if (p.kind === 'youtube') return onVideo(p.id);
+    if (p.kind === 'youtubeInvalid') return setNote(t('podcast.youtubeInvalid'));
     if (p.kind === 'feed') return onShow({ url: p.url });
     if (p.kind === 'closed') return setNote(t('podcast.closed', { name: p.name }));
     if (p.kind === 'bad') return setNote(t('podcast.bad'));

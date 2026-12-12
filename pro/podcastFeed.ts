@@ -1,3 +1,4 @@
+import { isYouTubeUrl, youtubeVideoIdFromUrl } from '../utils/videoUrl';
 import { fetch } from '@tauri-apps/plugin-http';
 
 // Reading a podcast feed: what the paste box was given,
@@ -6,7 +7,7 @@ import { fetch } from '@tauri-apps/plugin-http';
 
 export type Episode = { guid: string; title: string; date?: number; duration?: number; audio: string };
 export type Show = { feed: string; title: string; image?: string; lang: string; episodes: Episode[] };
-export type Pasted = { kind: 'apple'; id: string } | { kind: 'closed'; name: string } | { kind: 'feed'; url: string } | { kind: 'bad' };
+export type Pasted = { kind: 'youtube'; id: string } | { kind: 'youtubeInvalid' } | { kind: 'apple'; id: string } | { kind: 'closed'; name: string } | { kind: 'feed'; url: string } | { kind: 'bad' };
 
 // The languages the transcription is told by name; anything else is guessed by it.
 const ASR = ['en', 'es', 'ja', 'zh', 'fr', 'de', 'ko', 'no'];
@@ -18,6 +19,11 @@ export const asrLang = (tag: string | null | undefined) => {
 
 export function classifyPaste(text: string): Pasted {
   const s = text.trim();
+  // 只传递视频 ID，避免将播放列表、跟踪参数或网页地址送入 RSS 解析。
+  if (!/\s/.test(s) && isYouTubeUrl(s)) {
+    const id = youtubeVideoIdFromUrl(s);
+    return id ? { kind: 'youtube', id } : { kind: 'youtubeInvalid' };
+  }
   const apple = /(?:podcasts|itunes)\.apple\.com\/\S*?\bid(\d+)/i.exec(s);
   if (apple) return { kind: 'apple', id: apple[1] };
   if (/(^|\.|\/\/)spotify\.com\b|^spotify:/i.test(s)) return { kind: 'closed', name: 'Spotify' };
