@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, FolderOpen } from 'lucide-react';
+import { setPitch, usePitchSetting } from '../utils/pitchTrack';
 import { isBadKey } from '../utils/aiConfig';
 import { listGpus, openExternal, revealInFolder, transcribeLocation } from '../utils/desktop';
 import {
@@ -23,6 +24,8 @@ const SettingsTranscribe: React.FC<{
   highlightId: string | null;
 }> = ({ onSaved, compOpen, onCompOpenChange, highlightId }) => {
   const t = useT();
+  const generatePitch = usePitchSetting('generate');
+  const showPitch = usePitchSetting('show');
   const [config, setConfig] = useState<TranscribeConfig>(getTranscribeConfig);
   const [location, setLocation] = useState<{ dir: string; model: string | null } | null>(null);
   const [gpus, setGpus] = useState<{ name: string; discrete: boolean }[]>([]);
@@ -127,6 +130,12 @@ const SettingsTranscribe: React.FC<{
             </div>
           )}
         </div>
+      </SettingsCard>
+      <SettingsCard title={t('pitch.title')}>
+        <SettingSwitchRow id="s-pitch-generate" label={t('pitch.generate')} hint={t('pitch.generateHint')}
+          checked={generatePitch} highlighted={highlightId === 's-pitch-generate'} onChange={v => setPitch('generate', v)} />
+        <SettingSwitchRow id="s-pitch-show" label={t('pitch.show')} hint={t('pitch.showHint')}
+          checked={showPitch} highlighted={highlightId === 's-pitch-show'} onChange={v => setPitch('show', v)} />
       </SettingsCard>
 
       <SettingsFold

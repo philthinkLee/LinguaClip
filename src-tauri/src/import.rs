@@ -42,6 +42,7 @@ pub fn start_import(
   api_key: Option<String>,
   asr_url: Option<String>,
   asr_model: Option<String>,
+  pitch: Option<bool>,
   convert: Option<bool>,
   subs: Option<String>,
   name: Option<String>,
@@ -114,7 +115,7 @@ pub fn start_import(
     }
   };
   thread::spawn(move || {
-    let run = || run_import(&app, &id, &source, name.as_deref(), &lang, quality, &engine, convert, subs);
+    let run = || run_import(&app, &id, &source, name.as_deref(), &lang, quality, &engine, convert, subs, pitch.unwrap_or(false));
     let result = ticket
       .wait_turn(|| emit(&app, ImportProgress::stage(&id, "queued", None)))
       .and_then(|_turn| run());

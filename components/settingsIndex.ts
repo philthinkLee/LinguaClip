@@ -152,6 +152,8 @@ export const SETTINGS_INDEX: SettingsIndexItem[] = [
   // --- 导入与转录 ---
   { id: 's-transcribe-mode', page: 'import', cardKey: 'settings.card.speechTranscribe', titleKey: 'transcribe.mode', hintKey: 'transcribe.localHint', anchorId: 's-transcribe-mode', extra: 'Whisper Groq 百炼 字幕' },
   { id: 's-transcribe-model', page: 'import', cardKey: 'settings.card.speechTranscribe', titleKey: 'transcribe.model', hintKey: 'transcribe.modelHint', anchorId: 's-transcribe-model', extra: '标准 轻量 Whisper', when: c => c.localTranscribe },
+  { id: 's-pitch-generate', page: 'import', cardKey: 'pitch.title', titleKey: 'pitch.generate', hintKey: 'pitch.generateHint', anchorId: 's-pitch-generate', extra: 'pitch 语调 音高' },
+  { id: 's-pitch-show', page: 'import', cardKey: 'pitch.title', titleKey: 'pitch.show', hintKey: 'pitch.showHint', anchorId: 's-pitch-show', extra: 'pitch 语调 音高' },
   { id: 's-split-long', page: 'import', cardKey: 'settings.fold.importComp', titleKey: 'transcribe.splitLong', hintKey: 'transcribe.splitLongHint', foldIds: ['import-comp'], anchorId: 's-split-long', extra: '字幕' },
   { id: 's-transcribe-gpu', page: 'import', cardKey: 'settings.fold.importComp', titleKey: 'transcribe.gpu', hintKey: 'transcribe.gpuHint', foldIds: ['import-comp'], anchorId: 's-transcribe-gpu', extra: 'GPU', when: c => c.windows && c.localTranscribe },
   { id: 's-yt-quality', page: 'import', cardKey: 'settings.fold.importComp', titleKey: 'youtube.settingQuality', hintKey: 'youtube.settingQualityHint', foldIds: ['import-comp'], anchorId: 's-yt-quality', extra: 'YouTube 1080p 720p' },

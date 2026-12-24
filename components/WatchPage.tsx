@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Play } from 'lucide-react';
 import { Subtitle, VideoRecord } from '../types';
 import { Stamp, useToast } from './ui';
+import { PitchLine, usePitchTrack } from './PitchLine';
 import WatchLine from './WatchLine';
 import WatchMarkToast from './WatchMarkToast';
 import MarkReplayBar, { WatchVideoPane } from './MarkReplayBar';
@@ -68,6 +69,7 @@ const WatchPage: React.FC<WatchProps> = ({ record, startSec, initialReplay, kept
   );
   const lines = useMemo(() => [...parseSRT(liveSubText)].sort((a, b) => a.startTime - b.startTime), [liveSubText]);
   const lineTexts = useMemo(() => lines.map(l => l.text), [lines]);
+  const pitchTrack = usePitchTrack(record.id);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [prefs, setPrefsState] = useState<WatchPrefs>(getWatchPrefs);
   const [speed, setSpeed] = useSpeed('watch');
@@ -403,7 +405,7 @@ const WatchPage: React.FC<WatchProps> = ({ record, startSec, initialReplay, kept
         <>
           {shown && (
             <div data-watch-line className="absolute z-20 inset-x-0 px-6 flex justify-center pointer-events-none [&>*]:pointer-events-auto text-center transition-[bottom] duration-200" style={{ bottom: showBottom ? (shadow.enabled ? 196 : 132) : (shadow.enabled ? 108 : 44) }}>
-              <WatchLine key={shown.id} videoId={record.id} ja={dictLang === 'ja'} text={shown.text}
+              <WatchLine pitch={pitchTrack && <PitchLine track={pitchTrack} start={shown.startTime} end={shown.endTime} media={videoRef} />} key={shown.id} videoId={record.id} ja={dictLang === 'ja'} text={shown.text}
                 trans={prefs.watchTrans ? panels.cachedTrans?.[cur.at] ?? null : null}
                 subs={prefs.subs} revealed={revealed === shown.id}
                 onReveal={() => setRevealed(shown.id)} onWord={(w, span) => { light.notePicked(shown, w); if (span) turn.noteDrag(shown, span[0], span[1]); panels.onWord(w, shown); }} onPress={panels.pauseForLookup} onCancel={panels.cancelPress}

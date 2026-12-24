@@ -47,6 +47,10 @@ fn format_for(model: &str) -> Format {
   }
 }
 
+pub(crate) fn diarized(model: &str) -> bool {
+  format_for(model) == Format::Diarized
+}
+
 pub(crate) fn text_only(model: &str) -> bool {
   matches!(format_for(model), Format::Transcribe | Format::FourO)
 }

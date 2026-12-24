@@ -145,6 +145,7 @@ pub(super) fn run_import(
   engine: &Engine,
   convert: bool,
   subs: Option<Subs>,
+  pitch: bool,
 ) -> Result<(), String> {
   let dir = movies_dir()?;
   std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -287,8 +288,31 @@ pub(super) fn run_import(
       _ => Err("no transcriber".into()),
     })
   };
-  let result = extract_and_transcribe(&paths, extract, transcribe_all, crate::import_queue::check);
-  let (subtitle_text, words) = result?;
+  // Reuse the decoded audio before its guard removes it. Only publish a track
+  // after subtitle validation and cancellation checks have succeeded.
+  let analyze = || {
+    let words = transcribe_all()?;
+    let track = if pitch {
+      crate::import_queue::check()?;
+      match crate::pitch::analyze(&wav) {
+        Ok(text) => Some(text),
+        Err(e) => {
+          crate::import_queue::check()?;
+          log::warn!("pitch analysis for {id}: {e}");
+          None
+        }
+      }
+    } else { None };
+    Ok((words, track))
+  };
+  let (subtitle_text, (words, track)) = extract_and_transcribe(&paths, extract, analyze, crate::import_queue::check)?;
+  let saved = match track {
+    Some(text) => crate::cache::write_cache(id.into(), "pitch".into(), text),
+    None => crate::cache::remove_cache(id.into(), "pitch".into()),
+  };
+  if let Err(e) = saved {
+    log::warn!("pitch cache for {id}: {e}");
+  }
   let _ = std::fs::remove_file(&json);
   // Keep word timings for "break it down" before
   // `done` lets the front end open the record. Named by record id, never by

@@ -40,6 +40,10 @@ impl Provider {
     matches!(self, Self::Compatible { model, .. } if crate::groq::text_only(model))
   }
 
+  pub(super) fn pcm_upload(&self) -> bool {
+    matches!(self, Self::Compatible { model, .. } if crate::groq::diarized(model))
+  }
+
   pub(super) async fn send(
     &self, client: &reqwest::Client, api_key: &str, lang: &str,
     audio: (Vec<u8>, &str, &str), duration: Option<f64>,
@@ -70,6 +74,9 @@ impl Provider {
     // A text-only model cannot place lines within an hour-long answer. Reuse the
     // quietest-cut planner (±3s) and real PCM offsets, never fake word timestamps.
     if self.text_only() { return 15; }
+    // Avoid hour-long AAC uploads for diarization. Even with silence alignment
+    // and a merged short tail, 10 min at 32 KB/s stays below the 25 MB limit.
+    if self.pcm_upload() { return 600; }
     match self {
       Self::Groq | Self::Compatible { .. } if cfg!(target_os = "macos") => 60 * 60,
       Self::Groq | Self::Compatible { .. } => 11 * 60,

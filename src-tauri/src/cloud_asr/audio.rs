@@ -110,8 +110,12 @@ pub(super) fn piece_audio(
   to: u64,
   stem: &Path,
   i: usize,
+  pcm_upload: bool,
 ) -> Result<(Vec<u8>, &'static str, &'static str), String> {
   let bytes = (to - from) * 2;
+  if pcm_upload && 44 + bytes > 25_000_000 {
+    return Err("cloud:toolarge".into());
+  }
   let mut wav = Vec::with_capacity(44 + bytes as usize);
   wav.extend_from_slice(b"RIFF");
   wav.extend_from_slice(&((36 + bytes) as u32).to_le_bytes());
@@ -126,7 +130,9 @@ pub(super) fn piece_audio(
   wav.extend_from_slice(b"data");
   wav.extend_from_slice(&(bytes as u32).to_le_bytes());
   f.seek(SeekFrom::Start(data_at + from * 2)).map_err(|e| format!("extract:{e}"))?;
-  f.take(bytes).read_to_end(&mut wav).map_err(|e| format!("extract:{e}"))?;
+  wav.resize(44 + bytes as usize, 0);
+  f.read_exact(&mut wav[44..]).map_err(|e| format!("extract:{e}"))?;
+  if pcm_upload { return Ok((wav, "audio.wav", "audio/wav")); }
   compress(wav, stem, i)
 }
 

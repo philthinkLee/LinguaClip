@@ -50,6 +50,7 @@ export function formatImportError(raw: string): string {
   if (raw === 'cloud:timestamps') return t('transcribe.noTime');
   if (raw === 'cloud:key') return t('import.cloudKey');
   if (raw === 'cloud:toolarge') return t('import.cloudTooLarge');
+  if (raw.startsWith('cloud:HTTP 400 Audio file might be corrupted or unsupported')) return t('import.cloudAudioRejected');
   if (raw === 'cloud:empty') return t('import.cloudEmpty');
   if (raw.startsWith('cloud:quota:')) return t('import.cloudQuota', { detail: raw.slice('cloud:quota:'.length) });
   if (raw.startsWith('cloud:network:')) return t('import.cloudNetwork', { detail: raw.slice('cloud:network:'.length) });

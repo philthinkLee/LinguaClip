@@ -135,6 +135,32 @@ fn prepared_pieces_multipart_roundtrip() {
   std::fs::remove_dir_all(&dir).unwrap();
 }
 
+#[test]
+fn diarization_limits_long_recordings_and_uploads_pcm() {
+  let provider = Provider::Compatible {
+    url: "https://example.invalid".into(), model: "openai/gpt-4o-transcribe-diarize".into(),
+  };
+  let total = 6250 * RATE;
+  let cuts = cut_points(total, provider.piece_secs() * RATE, SLACK_SECS * RATE, |_, _| vec![]);
+  assert_eq!(cuts.len() - 1, 11);
+  assert_eq!(cuts.last(), Some(&total));
+  assert!(cuts.windows(2).all(|w| w[1] > w[0] && 44 + (w[1] - w[0]) * 2 < 25_000_000));
+
+  let path = std::env::temp_dir().join(format!("lc-pcm-{}.wav", uuid::Uuid::new_v4()));
+  write_silent_wav(&path, 2);
+  let (at, _) = wav_data(&path).unwrap();
+  let mut file = std::fs::File::open(&path).unwrap();
+  let read = |f: &mut std::fs::File, to| piece_audio(f, at, RATE, to, &path, 0, provider.pcm_upload());
+  let (data, name, mime) = read(&mut file, 2 * RATE).unwrap();
+  assert_eq!((name, mime), ("audio.wav", "audio/wav"));
+  assert_eq!(&data[..4], b"RIFF");
+  assert_eq!(data.len(), 44 + RATE as usize * 2);
+  assert!(read(&mut file, 3 * RATE).unwrap_err().starts_with("extract:"));
+  assert!(read(&mut file, 900 * RATE).unwrap_err().starts_with("cloud:"));
+  drop(file);
+  std::fs::remove_file(path).unwrap();
+}
+
 fn write_silent_wav(path: &Path, secs: u64) {
   let samples = secs * RATE;
   let data_bytes = (samples * 2) as u32;

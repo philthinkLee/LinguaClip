@@ -1,4 +1,5 @@
 // 桌面端导入任务、YouTube 登录与画质大小探测的 Tauri 命令封装（由 utils/desktop.ts 转导出）。
+import { pitchEnabled } from './pitchTrack';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
@@ -22,7 +23,7 @@ export type StartImportArgs = {
 };
 
 export const startImportCommand = (args: StartImportArgs): Promise<void> =>
-  invoke<void>('start_import', args);
+  invoke<void>('start_import', { ...args, pitch: pitchEnabled('generate') });
 
 export const cancelImportCommand = (id: string): Promise<void> =>
   invoke<void>('cancel_import', { id });

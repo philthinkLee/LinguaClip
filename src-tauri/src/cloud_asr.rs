@@ -58,7 +58,7 @@ pub(crate) fn transcribe_in_pieces(
   for (i, &(from, to)) in pieces.iter().enumerate() {
     // The card was deleted: send no more pieces (each one costs the user's quota).
     crate::import_queue::check()?;
-    let audio = piece_audio(&mut file, data_at, from, to, stem, i)?;
+    let audio = piece_audio(&mut file, data_at, from, to, stem, i, provider.pcm_upload())?;
     resps.push(crate::cloud_pieces::until_cancelled(provider.send(&client, api_key, lang, audio, Some((to - from) as f64 / RATE as f64)))?);
     offsets.push(from * 1000 / RATE);
     on_pct(((i + 1) * 100 / pieces.len()) as u32);
@@ -84,7 +84,7 @@ pub(crate) fn transcribe_range(
   let mut file = std::fs::File::open(wav).map_err(|e| format!("extract:{e}"))?;
   let (from, to) = ((from_ms * RATE / 1000).min(samples), (to_ms * RATE / 1000).min(samples));
   let client = build_http_client(provider.endpoint())?;
-  let audio = piece_audio(&mut file, data_at, from, to, stem, 0)?;
+  let audio = piece_audio(&mut file, data_at, from, to, stem, 0, provider.pcm_upload())?;
   let resp = crate::cloud_pieces::until_cancelled(provider.send(&client, api_key, lang, audio, Some((to - from) as f64 / RATE as f64)))?;
   let offset_ms = from * 1000 / RATE;
   let cues = resp

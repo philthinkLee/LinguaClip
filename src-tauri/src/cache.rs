@@ -10,7 +10,7 @@ pub(crate) fn valid_id(id: &str) -> bool {
 }
 
 pub(crate) fn valid_kind(kind: &str) -> bool {
-  kind == "words" || kind == "cloze" || kind == "breakdown" || kind == "segments" || kind == "levels" || kind == "trans" || kind == "keywords" || kind == "phrases" || kind == "phrasework" || kind == "topics"
+  kind == "words" || kind == "cloze" || kind == "breakdown" || kind == "segments" || kind == "levels" || kind == "trans" || kind == "keywords" || kind == "phrases" || kind == "phrasework" || kind == "topics" || kind == "pitch"
 }
 
 fn cache_path(id: &str, kind: &str) -> Result<PathBuf, String> {
@@ -80,6 +80,7 @@ mod tests {
     assert!(valid_kind("phrases"));
     assert!(valid_kind("phrasework"));
     assert!(valid_kind("topics"));
+    assert!(valid_kind("pitch"));
     assert!(!valid_kind("json"));
     assert!(!valid_kind("cloze.json"));
     assert!(!valid_kind("../cloze"));
@@ -90,6 +91,7 @@ mod tests {
   fn phrasework_never_syncs() {
     let id = "550e8400-e29b-41d4-a716-446655440000";
     assert!(crate::sync_webdav::validate_rel_path(&format!("caches/{id}.phrases.json.gz")).is_ok());
+    assert!(crate::sync_webdav::validate_rel_path(&format!("caches/{id}.pitch.json.gz")).is_err());
     assert!(crate::sync_webdav::validate_rel_path(&format!("caches/{id}.phrasework.json.gz")).is_err());
   }
 

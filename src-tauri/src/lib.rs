@@ -34,6 +34,7 @@ mod keep_audio_proc;
 mod keep_audio_trash;
 mod keep_visual;
 mod paths;
+mod pitch;
 mod picture;
 mod podcast;
 mod repeat_fix;
