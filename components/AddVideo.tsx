@@ -91,7 +91,7 @@ const AddVideo: React.FC<Props> = ({ initialUrl, initialPath, initialSrt, onClos
     : trackList.find(tr => tr.text && matchesLang(tr, lang))?.index ?? null;
   const ownSubtitles = !!path && (!!srt || track !== null);
   const [engine] = useState(getTranscribeConfig);
-  const cloud = engine.mode === 'local' ? null : CLOUD[engine.mode];
+  const cloud = engine.mode === 'local' ? null : engine.mode === 'custom' ? { name: 'transcribe.customDesktop' as const } : CLOUD[engine.mode];
   const noKey = !ownSubtitles && cloudKeyMissing(engine);
   const ready = (!!path || (valid && !!tools?.youtube)) && !noKey;
   const needsSetup = !ownSubtitles && ready && !cloud && tools?.whisper === false;

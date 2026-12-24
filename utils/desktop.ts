@@ -199,8 +199,9 @@ export type CacheKind = 'words' | 'cloze' | 'breakdown' | 'segments' | 'levels' 
 
 // ~/Movies/LinguaClip on macOS, ~/Videos/LinguaClip on Windows; must match
 // own_dir() in src-tauri/src/paths.rs.
+import { labBuild } from './labBuild';
 export async function ownDir(): Promise<string> {
-  return join(await homeDir(), IS_WINDOWS ? 'Videos' : 'Movies', 'LinguaClip');
+  return join(await homeDir(), IS_WINDOWS ? 'Videos' : 'Movies', labBuild ? 'LinguaClip Lab' : 'LinguaClip');
 }
 
 export async function cacheFilePath(id: string, kind: CacheKind): Promise<string> {

@@ -47,6 +47,7 @@ export function formatImportError(raw: string): string {
   if (raw.startsWith('extract:')) {
     return t('import.failedExtract', { detail: raw.slice('extract:'.length) });
   }
+  if (raw === 'cloud:timestamps') return t('transcribe.noTime');
   if (raw === 'cloud:key') return t('import.cloudKey');
   if (raw === 'cloud:toolarge') return t('import.cloudTooLarge');
   if (raw === 'cloud:empty') return t('import.cloudEmpty');

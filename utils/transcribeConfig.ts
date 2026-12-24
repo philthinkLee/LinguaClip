@@ -1,10 +1,11 @@
-import { isBadKey } from './aiConfig';
+import { readSettings, writeSettings } from './labCredentials';
+import { AI_PRESETS, getAIConfig, isBadKey, normalizeBaseUrl, providerOf } from './aiConfig';
 import { IS_WINDOWS } from './platform';
 
 // Settings → Transcription: how "make subtitles" runs. On this machine with one
 // of two model sizes, or on a cloud service with the user's own key: Groq
 // (mode 'cloud', the first cloud option, kept for saved settings), Alibaba
-// Cloud Bailian, or a custom OpenAI-compatible transcription endpoint (Android).
+// Cloud Bailian, or a custom OpenAI-compatible transcription endpoint.
 // Stored on this machine only, like the AI key.
 
 export type TranscribeMode = 'local' | 'cloud' | 'bailian' | 'custom';
@@ -21,6 +22,8 @@ export type TranscribeConfig = {
   bailianKey: string;
   customUrl: string;
   customKey: string;
+  // Reference the AI credential only at the explicitly selected address.
+  aiProfile?: 'openai' | 'custom';
   customModel: string;
   splitLong: boolean;
 };
@@ -46,7 +49,7 @@ const DEFAULTS: TranscribeConfig = {
 
 export function getTranscribeConfig(): TranscribeConfig {
   try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const stored = JSON.parse(readSettings(STORAGE_KEY) || '{}');
     const str = (v: unknown) => (typeof v === 'string' ? v : '');
     const mode: TranscribeMode = stored.mode === 'cloud' || stored.mode === 'bailian' || stored.mode === 'custom'
       ? stored.mode
@@ -59,7 +62,8 @@ export function getTranscribeConfig(): TranscribeConfig {
       groqKey: str(stored.groqKey),
       bailianKey: str(stored.bailianKey),
       customUrl: str(stored.customUrl),
-      customKey: str(stored.customKey),
+      customKey: stored.aiProfile ? '' : str(stored.customKey),
+      aiProfile: stored.aiProfile === 'openai' || stored.aiProfile === 'custom' ? stored.aiProfile : undefined,
       customModel: str(stored.customModel) || 'whisper-1',
       splitLong: stored.splitLong !== false,
     };
@@ -69,13 +73,39 @@ export function getTranscribeConfig(): TranscribeConfig {
 }
 
 export function saveTranscribeConfig(config: TranscribeConfig): void {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(config)); } catch { /* localStorage unavailable */ }
+  try { writeSettings(STORAGE_KEY, JSON.stringify(config.aiProfile ? { ...config, customKey: '' } : config)); } catch { /* localStorage unavailable */ }
+}
+
+export function validAsrUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw.trim());
+    return !u.username && !u.password && !u.search && !u.hash &&
+      (u.protocol === 'https:' || (u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)));
+  } catch { return false; }
+}
+
+// A parked profile is read only when it is not active. A deleted key or
+// changed address must not fall back to an older copy of the same credential.
+export function asrProfile(id: 'openai' | 'custom') {
+  const ai = getAIConfig();
+  const profile = providerOf(ai) === id ? ai : ai.profiles?.[id];
+  const baseUrl = normalizeBaseUrl(profile?.baseUrl);
+  if (!profile?.apiKey || isBadKey(profile.apiKey) || !validAsrUrl(baseUrl)) return null;
+  if (id === 'openai' && baseUrl !== AI_PRESETS.openai.baseUrl) return null;
+  return { baseUrl, apiKey: profile.apiKey };
+}
+
+export function asrCredential(config: TranscribeConfig): string {
+  if (!validAsrUrl(config.customUrl)) return '';
+  if (!config.aiProfile) return config.customKey.trim();
+  const ai = asrProfile(config.aiProfile);
+  return ai && ai.baseUrl === normalizeBaseUrl(config.customUrl) ? ai.apiKey : '';
 }
 
 const cloudKey = (config: TranscribeConfig): string => {
   if (config.mode === 'cloud') return config.groqKey.trim();
   if (config.mode === 'bailian') return config.bailianKey.trim();
-  if (config.mode === 'custom') return config.customKey.trim();
+  if (config.mode === 'custom') return asrCredential(config);
   return '';
 };
 
@@ -85,13 +115,17 @@ export function cloudKeyMissing(config = getTranscribeConfig()): boolean {
   if (config.mode === 'local') return false;
   const key = cloudKey(config);
   if (!key || isBadKey(key)) return true;
-  if (config.mode === 'custom' && !config.customUrl.trim()) return true;
+  if (config.mode === 'custom' && (!validAsrUrl(config.customUrl) || !config.customModel.trim())) return true;
   return false;
 }
 
 // What start_import needs to know about the engine (src-tauri/src/import.rs).
-// Desktop does not use 'custom' directly, so treat it safely as 'local' while keeping stored fields intact.
+// Keep the local model field empty for cloud modes so the tools probe still checks the installed Whisper tier.
 export function engineArgs(config = getTranscribeConfig()) {
+  if (config.mode === 'custom') {
+    return { engine: 'custom', model: null, gpu: false, gpuName: null,
+      apiKey: cloudKeyMissing(config) ? null : asrCredential(config), asrUrl: config.customUrl.trim(), asrModel: config.customModel.trim() };
+  }
   if (config.mode === 'cloud' || config.mode === 'bailian') {
     return { engine: CLOUD[config.mode].engine, model: null, gpu: false, gpuName: null, apiKey: cloudKey(config) };
   }

@@ -4,21 +4,65 @@ use std::time::Duration;
 
 use tauri_plugin_http::reqwest;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) enum Provider {
   Groq,
   Bailian,
+  Compatible { url: String, model: String },
 }
 
 impl Provider {
+  // Pin every piece and any repeat repair to the same validated endpoint.
+  pub(crate) fn compatible(base: &str, model: &str) -> Result<Self, String> {
+    let url = crate::shadow::resolve_custom_asr_url(base)?;
+    let parsed = tauri::Url::parse(&url).map_err(|_| "cloud:endpoint".to_string())?;
+    let local = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    if (parsed.scheme() != "https" && !(parsed.scheme() == "http" && local))
+      || parsed.host_str().is_none() || !parsed.username().is_empty() || parsed.password().is_some()
+      || parsed.query().is_some() || parsed.fragment().is_some() {
+      return Err("cloud:endpoint".into());
+    }
+    let model = model.trim();
+    if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) {
+      return Err("cloud:model".into());
+    }
+    Ok(Self::Compatible { url: parsed.to_string(), model: model.to_owned() })
+  }
+
+  pub(super) fn endpoint(&self) -> Option<&str> {
+    match self {
+      Self::Compatible { url, .. } => Some(url),
+      _ => None,
+    }
+  }
+
+  pub(super) async fn send(&self, client: &reqwest::Client, api_key: &str, lang: &str, audio: (Vec<u8>, &str, &str)) -> Result<Resp, String> {
+    match self {
+      Self::Groq => crate::groq::send(client, api_key, lang, audio).await,
+      Self::Bailian => crate::bailian::send(client, api_key, lang, audio).await,
+      Self::Compatible { url, model } => {
+        let resp = crate::groq::send_timed(client, url, model, api_key, lang, audio).await
+          .map_err(|error| error.replace(api_key, "[redacted]"))?;
+        // Text-only JSON deserializes with empty arrays. Never silently write
+        // untimed subtitles; sentence-only timings still support basic playback.
+        if resp.segments.is_empty() && !resp.words.is_empty()
+          || resp.segments.iter().any(|s| s.start < 0.0 || s.end < s.start)
+          || resp.words.iter().any(|w| w.start < 0.0 || w.end < w.start) {
+          return Err("cloud:timestamps".into());
+        }
+        Ok(resp)
+      }
+    }
+  }
+
   // macOS compresses each piece to AAC (~32–36kbps → ~14–16MB an hour);
   // Android compresses in Kotlin MediaCodec and uploads via `transcribe_prepared_pieces`.
   // Elsewhere pieces go up as plain wav (32KB/s). Groq's free tier takes 25MB
   // an upload (11 minutes of wav); Bailian takes 1GB, so an hour is plenty.
-  pub(super) fn piece_secs(self) -> u64 {
+  pub(super) fn piece_secs(&self) -> u64 {
     match self {
-      Self::Groq if cfg!(target_os = "macos") => 60 * 60,
-      Self::Groq => 11 * 60,
+      Self::Groq | Self::Compatible { .. } if cfg!(target_os = "macos") => 60 * 60,
+      Self::Groq | Self::Compatible { .. } => 11 * 60,
       Self::Bailian => 60 * 60,
     }
   }
@@ -72,6 +116,10 @@ pub(super) fn build_http_client(base_url: Option<&str>) -> Result<reqwest::Clien
     // A 16MB upload on a slow line; generous, but not forever. (Bailian's
     // wait for its queue is polled, not held open, so this covers it too.)
     .timeout(Duration::from_secs(10 * 60));
+  #[cfg(not(target_os = "android"))]
+  if base_url.is_some() {
+    builder = builder.redirect(reqwest::redirect::Policy::none());
+  }
   if is_loopback {
     builder = builder.no_proxy();
   }
@@ -117,4 +165,21 @@ pub(super) fn send_cloud_piece(
       _ => Err("bad-engine".into()),
     }
   })
+}
+
+#[cfg(test)]
+mod endpoint_tests {
+  use super::Provider;
+  #[test]
+  fn compatible_file_endpoint() {
+    for base in ["https://asr.example/v1/", "https://asr.example/v1/audio/transcriptions"] {
+      let p = Provider::compatible(base, "whisper-1").unwrap();
+      assert_eq!(p.endpoint(), Some("https://asr.example/v1/audio/transcriptions"));
+    }
+    assert!(Provider::compatible("http://127.0.0.1:9000/v1", "local").is_ok());
+    for base in ["http://localhost.example/v1", "https://user@asr.example", "https://asr.example?key=a", "file:///tmp"] {
+      assert!(Provider::compatible(base, "asr").is_err());
+    }
+    assert!(Provider::compatible("https://asr.example", "bad\r\nmodel").is_err());
+  }
 }

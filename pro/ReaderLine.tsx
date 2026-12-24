@@ -75,7 +75,7 @@ const ReaderLine: React.FC<{
   transOpen: boolean;
   transText: string | null;
   transPending: boolean;
-  onWord: (word: string, line: Subtitle) => void;
+  onWord: (word: string, line: Subtitle, at?: number) => void;
   onPhrase?: (place: PhrasePlace, anchor: AnchorRect) => void;
   onListen: (line: Subtitle) => void;
   onView?: (line: Subtitle) => void;
@@ -175,7 +175,7 @@ const ReaderLine: React.FC<{
   const { bind, inSel } = usePhraseDrag((a, b) => {
     draggedRef.current = true;
     window.setTimeout(() => { draggedRef.current = false; }, 0);
-    onWord(groups.slice(a, b + 1).flatMap(g => g.pieces.map(p => p.s)).join(''), line);
+    onWord(groups.slice(a, b + 1).flatMap(g => g.pieces.map(p => p.s)).join(''), line, groups[a].from);
   });
 
   const anchorRectOf = (el: HTMLElement, key: string): AnchorRect => {
@@ -246,7 +246,7 @@ const ReaderLine: React.FC<{
             onPhrase(fullMark.place, anchorRectOf(e.currentTarget, fullKey));
             return;
           }
-          onWord(g.word!, line);
+          onWord(g.word!, line, g.from);
         }}
         title={tip}
         data-vocab-v={vocabMarksOn ? vocabVersion : undefined}

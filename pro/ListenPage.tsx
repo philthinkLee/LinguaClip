@@ -1,3 +1,5 @@
+import { lineFrom } from '../utils/lineLead';
+import { usePrecision } from './usePrecision';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { Subtitle, VideoRecord } from '../types';
@@ -108,7 +110,12 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
   const target = queue?.[qAt] ?? null; // the hard line step 2 is on: playback stops at its end
   const opts = useRef({ autoPause, through, passes, pass, sec, target, play, shown, tries });
   opts.current = { autoPause, through, passes, pass, sec, target, play, shown, tries };
-  const seek = useCallback((to: number, play = false) => {
+  // While entering a line early, ignore the previous line's end (loop, pause or summary).
+  const leadUntil = useRef(0);
+  const excerpt = useRef<{ from: number; to: number; repeat: boolean } | null>(null);
+  const seek = useCallback((to: number, play = false, lineStart = 0, segment: typeof excerpt.current = null) => {
+    leadUntil.current = lineStart;
+    excerpt.current = segment;
     const a = audio.current;
     if (!a) return;
     stopGap();
@@ -119,7 +126,7 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
     exposureBreak(a); // a jump: what played before it counts as heard, the jump never does
     a.currentTime = s;
     prevT.current = s;
-    setTime(s);
+    setTime(Math.max(s, lineStart));
     if (play && !cards.blocking.current) a.play().catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Run by every frame and by the audio's own timeupdate: with the window hidden or covered the
@@ -131,6 +138,21 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
       const a = audio.current;
       if (!a) return;
       const now = a.currentTime, before = prevT.current;
+      const part = excerpt.current;
+      if (part) {
+        if (now >= part.to || a.ended) {
+          if (part.repeat) seek(part.from, true, 0, part);
+          else { excerpt.current = null; a.pause(); }
+        }
+        prevT.current = now;
+        return;
+      }
+      if (leadUntil.current > 0) {
+        if (now < leadUntil.current) return;
+        prevT.current = now;
+        leadUntil.current = 0;
+        return;
+      }
       setTime(x => (Math.abs(x - now) > 0.04 ? now : x));
       const was = lineAt(lines, before);
       if (a.paused || was < 0 || now <= before) { prevT.current = now; return; }
@@ -149,7 +171,7 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
         if (plays.current.at !== was) plays.current = { at: was, n: 1 };
         plays.current.n++;
         pause(was); // the gap is still this line (and this section)
-        gap.current = window.setTimeout(() => { gap.current = 0; seek(line.startTime, true); }, LOOP_GAP_MS);
+        gap.current = window.setTimeout(() => { gap.current = 0; seek(lineFrom(line.startTime), true, line.startTime); }, LOOP_GAP_MS);
       } else if (tgt >= 0 && passed(tEnd, before, now) && heldAt.current !== tgt) {
         pause(tgt); // the hard line heard (from it or a line before it, however long the frame)
         const { play: k, shown: up, tries: n } = opts.current;
@@ -157,7 +179,7 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
         else { // blind: again after the gap — past the last blind play, once more with the text
           if (k < n) setPlay(k + 1); else { setShown(true); setFollow(true); }
           const from = lines[tgt].startTime;
-          gap.current = window.setTimeout(() => { gap.current = 0; seek(from, true); }, LOOP_GAP_MS);
+          gap.current = window.setTimeout(() => { gap.current = 0; seek(lineFrom(from), true, from); }, LOOP_GAP_MS);
         }
       } else if (!opts.current.through && lastAt >= 0 && passed(end, before, now) && heldAt.current !== lastAt) {
         // Once: closing the summary and pressing play goes on past the section end.
@@ -192,12 +214,12 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
     const a = audio.current;
     if (!a || cards.blocking.current) return;
     const end = drillLine ? Math.min(drillLine.endTime, sectionEnd(sectionOf.get(drillLine.id) ?? 0)) : NaN;
-    if (drillLine && Math.abs(a.currentTime - end) < 0.1) seek(drillLine.startTime, true); else a.play().catch(() => {});
+    if (drillLine && Math.abs(a.currentTime - end) < 0.1) seek(lineFrom(drillLine.startTime), true, drillLine.startTime); else a.play().catch(() => {});
   };
-  const jump = (i: number) => { if (i >= 0 && i < lines.length) seek(lines[i].startTime, true); };
+  const jump = (i: number) => { if (i >= 0 && i < lines.length) seek(lineFrom(lines[i].startTime), true, lines[i].startTime); };
   const prev = () => jump(cur && time < cur.endTime ? at - 1 : at);
   const next = () => jump(at + 1);
-  const replay = () => { if (cur) seek(cur.startTime, true); };
+  const replay = () => { if (cur) seek(lineFrom(cur.startTime), true, cur.startTime); };
 
   const loadedRef = useRef(false);
   const onLoaded = () => {
@@ -222,7 +244,7 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
     check.current();
     const a = audio.current;
     if (!a) return;
-    const canCondense = !loop.on && !opts.current.autoPause && opts.current.target === null && !gap.current && !summaryRef.current && !cards.blocking.current;
+    const canCondense = !excerpt.current && !leadUntil.current && !loop.on && !opts.current.autoPause && opts.current.target === null && !gap.current && !summaryRef.current && !cards.blocking.current;
     const jumpTo = condensed.checkSkip(a, canCondense, opts.current.through ? lines : (sections[opts.current.sec]?.subtitles ?? lines));
     if (jumpTo !== null) { seek(jumpTo, true); return; }
     if (Math.abs(a.currentTime - lastSaved.current) > 5) { lastSaved.current = a.currentTime; setWatchPos(record.id, a.currentTime); }
@@ -240,7 +262,7 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
 
   const curId = cur?.id ?? null;
   const { scroller, follow, setFollow, armBack, leave, hasTrans, trans, transBusy, openT, onTrans } = useListenText(record, lines, audio, curId, effMode, sec, playing);
-  const pick = useCallback((line: Subtitle) => { setFollow(true); seek(line.startTime, true); }, [seek]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = useCallback((line: Subtitle) => { setFollow(true); seek(lineFrom(line.startTime), true, line.startTime); }, [seek]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- Lookup: pauses; closing the card plays the interrupted line again from its start ---
   const { looked, def, explain, closeDef, lookLine, lookUp, noteWord, words, setWords, kept, keep, keepOne, adding, addFail, addMissed, drill, setDrill, drillMissing, startDrill, clearNotes } = useListenWords(record, lines, dictLang, ja, marks);
@@ -256,14 +278,22 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
     }
     stopGap();
   };
-  const onWord = useCallback((word: string, line: Subtitle) => { pauseForLookup(); noteWord(word, line); }, [record.id, ja]); // eslint-disable-line react-hooks/exhaustive-deps
-  const resumeLookup = () => { if (resumeAfter.current && !summaryRef.current) seek(resumeFrom.current, true); resumeAfter.current = false; };
+  const { choose, ...precision } = usePrecision(record.id, !failed && (effMode !== 'hide' || peek !== null), !!def.word,
+    () => cur ?? lines[0] ?? null, (word, line, at) => onWord(word, line, at),
+    (line, from, to, repeat) => {
+      closeDef(); setFollow(true);
+      seek(from, true, line.startTime, to === undefined ? null : { from, to, repeat: !!repeat });
+    }, () => { excerpt.current = null; audio.current?.pause(); stopGap(); });
+  const onWord = useCallback((word: string, line: Subtitle, at?: number) => {
+    choose(word, line, at); pauseForLookup(); excerpt.current = null; noteWord(word, line);
+  }, [record.id, ja, choose, noteWord]); // eslint-disable-line react-hooks/exhaustive-deps
+  const resumeLookup = () => { if (resumeAfter.current && !summaryRef.current) seek(lineFrom(resumeFrom.current), true, resumeFrom.current); resumeAfter.current = false; };
   const closeLookup = () => { closeDef(); resumeLookup(); };
   // Phrase hints (docs/sentence-mining.md「轻标注」): on the text only, never while listening blind (peeking included).
   const light = useLightPhrases({ record, lines, pref: 'listenPhraseMarks', shown: effMode === 'show' && !failed, pause: pauseForLookup, resume: resumeLookup, onWord, onTry: p => turn.tryPlace(p), onOpenPlace: p => turn.notePicked(p), exprBtn: p => turn.keepPhrase(p) });
   // 「轮到你说」from a phrase card (text shown only): the card's pending resume is dropped, the audio stays paused after.
   const turn = useListenTurn({ record, data: light.data, foreign: light.foreign, lang: dictLang, audio, stop: () => { resumeAfter.current = false; stopGap(); } });
-  const onListWord = (word: string, line: Subtitle) => { light.notePicked(line, word); onWord(word, line); };
+  const onListWord = (word: string, line: Subtitle, at?: number) => { light.notePicked(line, word); onWord(word, line, at); };
   const { tutorReady, tutorTarget, openListenTutor, openDefTutor, closeTutor } = useListenTutor({
     record, lines, indexOf, dictLang, audio, gap, stopGap, resumeFrom, resumeAfter, summaryRef, seek, def, lookLine, cur, closeDef,
   });
@@ -301,7 +331,7 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
     seek(sections[i]?.subtitles[0]?.startTime ?? 0, true);
   };
   // Ran to the very end: with passes left, the last section's next pass.
-  const onEnded = () => { if (passes && pass < 2 && summed.current !== sec) openPass(); else { setWatchPos(record.id, 0); openSummary(true); } };
+  const onEnded = () => { if (excerpt.current) { check.current(); return; } if (!audio.current?.ended) return; if (passes && pass < 2 && summed.current !== sec) openPass(); else { setWatchPos(record.id, 0); openSummary(true); } };
 
   // --- Three passes: the pass count belongs to one section; getting into another starts it at 1 ---
   const passSec = useRef(sec);
@@ -323,13 +353,13 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
   }
   const drillLine = target !== null ? lines[indexOf.get(target) ?? -1] : undefined;
   const inDrill = !!(queue && drillLine);
-  const drillShow = () => { if (drillLine && !shown) { setShown(true); setFollow(true); seek(drillLine.startTime, true); } }; // V / C / the buttons: this line again, with its text
+  const drillShow = () => { if (drillLine && !shown) { setShown(true); setFollow(true); seek(lineFrom(drillLine.startTime), true, drillLine.startTime); } }; // V / C / the buttons: this line again, with its text
   const drillNext = () => { // got it blind / needed the text, then the next hard line blind; after the last, the summary
     if (target === null || !queue) return;
     setMarks(m => new Map(m).set(target, shown ? 'more' : 'ok'));
     setPlay(1); setShown(false); setFollow(true);
     const next = qAt + 1 < queue.length ? lines[indexOf.get(queue[qAt + 1]) ?? -1] : undefined;
-    if (next) { setQAt(qAt + 1); seek(next.startTime, true); } else openSummary(false);
+    if (next) { setQAt(qAt + 1); seek(lineFrom(next.startTime), true, next.startTime); } else openSummary(false);
   };
   // Followed most of it blind with nothing marked: moving on is the main way — to the saved lines' dictation, else the next section.
   const hasSaved = section ? section.subtitles.some(l => savedIds.has(l.id)) : false;
@@ -378,6 +408,7 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
     if (e.isComposing || e.keyCode === 229 || drill || pickerShow || tutorTarget) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (cards.blocking.current) { if (loose(e, 'watch.close') && cards.intro) { e.preventDefault(); cards.closeIntro(); } return; }
+    if (!summary && !passCard && !turn.open && precision.key(e)) return;
     if (loose(e, 'watch.close')) { if (def.word !== null || summary || passCard) e.preventDefault(); if (def.word !== null) closeLookup(); else if (summary) setSummary(null); else if (passCard) setPassCard(null); return; }
     if (summary) return;
     if (passCard && def.word === null) {
@@ -420,6 +451,7 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
         passes={passes} step={summary ? 3 : pass} onStep={goStep} onHelp={help} mode={effMode} onMode={changeMode}
         rate={rate} sec={sec} total={sections.length} onDone={() => openSummary(false)} />
 
+      {precision.bar}
       <div className="flex-1 min-h-0 relative">
         {failed ? (
           <p className="h-full flex items-center justify-center text-sm text-mute">{t('listen.failed')}</p>
@@ -487,7 +519,7 @@ const ListenPage: React.FC<{ record: VideoRecord; startSec?: number; hasReader?:
         drill={drill} onCloseDrill={() => setDrill(null)}
         onFinishDrill={passes && onward ? () => { setDrill(null); goSection(sec + 1); } : undefined}
         cardsNode={cards.node}
-        def={def} lookLine={lookLine.current} onCloseLookup={closeLookup} onExplain={explain}
+        def={def} lookLine={lookLine.current} precision={precision} onCloseLookup={closeLookup} onExplain={explain}
         onKeepWord={lookLine.current ? (w, d, x, ai) => keep(w, lookLine.current!, d, x, ai) : undefined}
         onAskTutorFromDef={tutorReady ? openDefTutor : undefined}
         tutorTarget={tutorTarget} onCloseTutor={closeTutor}

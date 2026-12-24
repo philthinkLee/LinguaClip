@@ -4,14 +4,14 @@ import { getPictureWords, getShadowing, getSubtitleMaskOn } from './storage';
 // Every keyboard shortcut in the app, by page (docs/shortcuts.md「全部快捷键可改」).
 // Defaults are the keys the app always had; Settings lets each one be rebound.
 
-export type Combo = { code: string; mod?: boolean; shift?: boolean };
+export type Combo = { code: string; mod?: boolean; shift?: boolean; alt?: boolean };
 
 // Settings tabs. 'dict' also shows the blank's keys ('blank' scope).
-export type Page = 'dict' | 'watch' | 'review' | 'reader';
+export type Page = 'dict' | 'watch' | 'review' | 'reader' | 'lookup' | 'anchor';
 // Which actions can't share a key: they are live at the same moment. A blank
 // (DictationLine) sees its own keys plus the dictation page's; outside it the
 // page's own handler runs. Review's typing keys are only its ⌘ ones and Esc.
-type Zone = 'dictOut' | 'dictBlank' | 'reviewOut' | 'reviewBlank' | 'watch' | 'reader';
+type Zone = 'dictOut' | 'dictBlank' | 'reviewOut' | 'reviewBlank' | 'watch' | 'reader' | 'lookup' | 'anchor';
 
 // live: a feature switch; off = the action has no key, isn't listed and clashes with nothing (the user's key is kept).
 type Def = { id: string; def: Combo; label: DictKey; group: DictKey; zones: Zone[]; single: boolean; live?: () => boolean };
@@ -31,6 +31,23 @@ const reader = (name: string, def: Combo, label: DictKey): Def =>
   ({ id: `reader.${name}`, def, label, group: 'shortcuts.gReader', zones: ['reader'], single: true });
 
 export const ACTIONS: Def[] = [
+  { id: 'lookup.associate', def: { code: 'KeyA' }, label: 'keys.lookup.associate', group: 'keys.lookup', zones: ['lookup'], single: true },
+  { id: 'lookup.refresh', def: { code: 'KeyA', shift: true }, label: 'keys.lookup.refresh', group: 'keys.lookup', zones: ['lookup'], single: true },
+  { id: 'lookup.say', def: { code: 'KeyR' }, label: 'keys.lookup.say', group: 'keys.lookup', zones: ['lookup'], single: true },
+  { id: 'lookup.repeat', def: { code: 'KeyR', shift: true }, label: 'keys.lookup.repeat', group: 'keys.lookup', zones: ['lookup'], single: true },
+  { id: 'lookup.standard', def: { code: 'KeyT' }, label: 'keys.lookup.standard', group: 'keys.lookup', zones: ['lookup'], single: true },
+  { id: 'lookup.prev', def: { code: 'ArrowUp' }, label: 'keys.lookup.prev', group: 'keys.lookup', zones: ['lookup'], single: true },
+  { id: 'lookup.next', def: { code: 'ArrowDown' }, label: 'keys.lookup.next', group: 'keys.lookup', zones: ['lookup'], single: true },
+  { id: 'anchor.prevWord', def: { code: 'ArrowLeft', alt: true }, label: 'keys.anchor.prevWord', group: 'keys.anchor', zones: ['anchor', 'lookup'], single: true },
+  { id: 'anchor.nextWord', def: { code: 'ArrowRight', alt: true }, label: 'keys.anchor.nextWord', group: 'keys.anchor', zones: ['anchor', 'lookup'], single: true },
+  { id: 'anchor.playFrom', def: { code: 'Enter' }, label: 'keys.anchor.playFrom', group: 'keys.anchor', zones: ['anchor', 'lookup'], single: true },
+  { id: 'anchor.playLine', def: { code: 'Enter', shift: true }, label: 'keys.anchor.playLine', group: 'keys.anchor', zones: ['anchor', 'lookup'], single: true },
+  { id: 'anchor.loopRange', def: { code: 'KeyL' }, label: 'keys.anchor.loopRange', group: 'keys.anchor', zones: ['anchor', 'lookup'], single: true },
+  { id: 'anchor.playRange', def: { code: 'KeyL', shift: true }, label: 'keys.anchor.playRange', group: 'keys.anchor', zones: ['anchor', 'lookup'], single: true },
+  { id: 'anchor.earlier', def: { code: 'BracketLeft' }, label: 'keys.anchor.earlier', group: 'keys.anchor', zones: ['anchor', 'lookup'], single: true },
+  { id: 'anchor.later', def: { code: 'BracketRight' }, label: 'keys.anchor.later', group: 'keys.anchor', zones: ['anchor', 'lookup'], single: true },
+  { id: 'anchor.earlierLarge', def: { code: 'BracketLeft', shift: true }, label: 'keys.anchor.earlierLarge', group: 'keys.anchor', zones: ['anchor', 'lookup'], single: true },
+  { id: 'anchor.laterLarge', def: { code: 'BracketRight', shift: true }, label: 'keys.anchor.laterLarge', group: 'keys.anchor', zones: ['anchor', 'lookup'], single: true },
   dict('play', k('Space'), 'keys.play', 'shortcuts.gPlay'),
   // replay / from here / just this word also fire inside a review sentence card's blank.
   dict('replay', k('Space', false, true), 'keys.replay', 'shortcuts.gPlay', ['dictOut', 'dictBlank', 'reviewBlank']),
@@ -122,6 +139,7 @@ export const ACTION = new Map(ACTIONS.map(a => [a.id, a]));
 export const isLive = (a: Def) => !a.live || a.live();
 export const pageOf = (id: string): Page => (id.startsWith('blank.') ? 'dict' : id.split('.')[0]) as Page;
 export const PAGES: { id: Page; label: DictKey }[] = [
+  { id: 'lookup', label: 'keys.lookup' }, { id: 'anchor', label: 'keys.anchor' },
   { id: 'dict', label: 'shortcuts.pDict' }, { id: 'watch', label: 'shortcuts.pWatch' },
   { id: 'review', label: 'shortcuts.pReview' }, { id: 'reader', label: 'shortcuts.pReader' },
 ];

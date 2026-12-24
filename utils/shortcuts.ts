@@ -88,14 +88,14 @@ export function useShortcuts(): Record<ActionId, Combo> {
 // Keypad Enter is Enter only bare: ⌘ + keypad Enter never was "show the answer".
 const eventCode = (e: KeyboardEvent | ReactKeyboardEvent) =>
   /^Numpad\d$/.test(e.code) && /^\d$/.test(e.key) ? `Digit${e.key}` : e.code === 'NumpadEnter' && !e.ctrlKey && !e.metaKey ? 'Enter' : e.code;
-const comboOf = (e: KeyboardEvent | ReactKeyboardEvent): Combo => ({ code: eventCode(e), mod: e.ctrlKey || e.metaKey, shift: e.shiftKey });
+const comboOf = (e: KeyboardEvent | ReactKeyboardEvent): Combo => ({ code: eventCode(e), mod: e.ctrlKey || e.metaKey, shift: e.shiftKey, ...(e.altKey ? { alt: true } : {}) });
 
-// ⌘ and Ctrl both count as "mod" on either system, as before. ⌥ never matches. A bare digit
+// ⌘ and Ctrl both count as "mod" on either system, as before. ⌥ is reserved for word navigation. A bare digit
 // also has to type that digit, as before (AZERTY's bare 1 key types &: not a 1).
 const bareDigit = (c: Combo) => !c.mod && !c.shift && /^Digit\d$/.test(c.code);
 const sameAs = (e: KeyboardEvent | ReactKeyboardEvent, c: Combo) =>
   !!c.code && sameCombo(comboOf(e), c) && (!bareDigit(c) || e.key === c.code.slice(5));
-export const matches = (e: KeyboardEvent | ReactKeyboardEvent, id: ActionId) => !e.altKey && sameAs(e, getCombo(id));
+export const matches = (e: KeyboardEvent | ReactKeyboardEvent, id: ActionId) => sameAs(e, getCombo(id));
 
 const KEY_NAMES: Record<string, string> = {
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: 'Space', Enter: 'Enter', Escape: 'Esc', Backspace: '⌫', Tab: 'Tab',
@@ -106,6 +106,7 @@ const keyName = (code: string) => (getLang() === 'zh' && ZH_NAMES[code]) || KEY_
 
 export function formatCombo(c: Combo): string {
   if (!c.code) return t('shortcuts.unset');
+  if (c.alt) return (IS_WINDOWS ? 'Alt+' : '⌥') + keyName(c.code);
   if (IS_WINDOWS) return [c.mod && 'Ctrl', c.shift && 'Shift', keyName(c.code)].filter(Boolean).join('+');
   if (c.mod) return `⌘${c.shift ? '⇧' : ''}${keyName(c.code)}`;
   return [c.shift && 'Shift', keyName(c.code)].filter(Boolean).join('+');
@@ -115,7 +116,7 @@ export const keyLabel = (id: ActionId) => formatCombo(getCombo(id));
 // A key press recorded in Settings: the combo, why it is refused, or the action already on it.
 export function checkNewCombo(e: KeyboardEvent, id: ActionId): { combo: Combo } | { error: 'needMod' | 'reserved' } | { taken: ActionId } | null {
   if (['Meta', 'Control', 'Shift', 'Alt'].includes(e.key)) return null; // still holding modifiers
-  if (e.altKey) return { error: 'reserved' };
+  if (e.altKey && !id.startsWith('anchor.')) return { error: 'reserved' };
   const combo = comboOf(e);
   if (bareDigit(combo) && e.key !== combo.code.slice(5)) return { error: 'reserved' }; // a digit key that types something else
   const why = refuse(ACTION.get(id)!, combo);

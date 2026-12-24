@@ -1,4 +1,5 @@
 import { fetch } from '@tauri-apps/plugin-http';
+import { readSettings, writeSettings } from './labCredentials';
 import type { AIConfig, AIProfile } from '../types';
 import { thinkingExtra } from './aiThinking';
 
@@ -21,7 +22,7 @@ const DEFAULTS: AIConfig = {
 
 export const getAIConfig = (): AIConfig => {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY_AI);
+    const stored = readSettings(STORAGE_KEY_AI);
     return { ...DEFAULTS, ...(stored ? JSON.parse(stored) : {}) };
   } catch {
     return { ...DEFAULTS };
@@ -31,7 +32,7 @@ export const getAIConfig = (): AIConfig => {
 const aiListeners = new Set<() => void>();
 export const subscribeAIConfig = (fn: () => void) => { aiListeners.add(fn); return () => { aiListeners.delete(fn); }; };
 export const saveAIConfig = (config: AIConfig) => {
-  localStorage.setItem(STORAGE_KEY_AI, JSON.stringify(config));
+  writeSettings(STORAGE_KEY_AI, JSON.stringify(config));
   aiListeners.forEach(fn => fn());
 };
 

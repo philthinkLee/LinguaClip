@@ -271,7 +271,7 @@ pub(super) fn run_import(
         emit(app, ImportProgress::stage(id, "cloud", Some(0)));
         let on_pct = |pct| emit(app, ImportProgress::stage(id, "cloud", Some(pct)));
         // Writes <work>.srt like whisper-cli; the words come back directly.
-        crate::cloud_asr::transcribe(on_pct, *provider, api_key, lang, &wav, &work).map(|w| (Some(w), None, None))?
+        crate::cloud_asr::transcribe(on_pct, provider.clone(), api_key, lang, &wav, &work).map(|w| (Some(w), None, None))?
       }
       (None, Engine::Local(..)) => unreachable!("local engine without subtitles always has parts"),
     };
@@ -283,7 +283,7 @@ pub(super) fn run_import(
     let on_pct = |pct| emit(app, ImportProgress::stage(id, "retranscribe", Some(pct)));
     crate::repeat_fix::fix(&work_srt, words, on_pct, |from, to| match (&parts, used_whisper, engine) {
       (Some((parts, tier)), Some(whisper), _) => crate::repeat_fix::redo_local(whisper, &parts.model, tier.dtw(), lang, &wav, &work, from, to),
-      (None, _, Engine::Cloud { provider, api_key }) => crate::cloud_asr::transcribe_range(*provider, api_key, lang, &wav, &work, from, to),
+      (None, _, Engine::Cloud { provider, api_key }) => crate::cloud_asr::transcribe_range(provider.clone(), api_key, lang, &wav, &work, from, to),
       _ => Err("no transcriber".into()),
     })
   };

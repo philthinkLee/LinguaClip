@@ -1,3 +1,4 @@
+import { LookupOptions } from './LookupOptions';
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { FolderOpen, Loader2 } from 'lucide-react';
 import { Btn, Field, Seg } from './ui';
@@ -159,6 +160,7 @@ const SettingsCards: React.FC<{
         <div className="divide-y divide-line">
           <WordFrontPicker onSaved={onSaved} highlighted={highlightId === 's-word-front'} />
           <WordVoicePicker onSaved={onSaved} highlighted={highlightId === 's-word-voice'} />
+          <LookupOptions onSaved={onSaved} />
           <SettingsTts onSaved={onSaved} highlighted={highlightId === 's-tts-mode'} />
           <SettingSwitchRow
             id="s-auto-add-review"

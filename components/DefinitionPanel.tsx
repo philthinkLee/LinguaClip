@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, X, Check, Plus, Sparkles, BookmarkPlus, BookmarkCheck, Volume2, MessageCircleQuestion } from 'lucide-react';
+import { Loader2, X, Check, Plus, Sparkles, BookmarkPlus, BookmarkCheck, MessageCircleQuestion } from 'lucide-react';
 import * as AI from '../utils/ai';
 import { DictEntry, Seg, Sense, senseToAnki } from '../utils/dictionary';
 import { Btn, Card, Stamp } from './ui';
@@ -13,7 +13,7 @@ import { hasRealSourceWordCard, type WordSaveOutcome } from '../utils/storyStudi
 import { loadWords } from '../utils/wordTimes';
 import { locateWord, type WordSpot } from '../utils/wordAudio';
 import { getCrossAppear, getWordVoice } from '../utils/storage';
-import { wordVoiceUrl } from '../utils/wordVoice';
+import { LookupTools } from './LookupTools';
 import type { DictEntryWithMeta } from '../utils/dictRecommend';
 import type { DictLang } from '../utils/dictionary';
 import { senseWords } from '../utils/exprWrite/scene';
@@ -35,7 +35,7 @@ import { placeBeside } from './cardPlace';
 
 // The line the word was looked up in, for its little speaker (docs/word-audio.md). `source`
 // unset = the record's video; `busy` = the page is recording an Anki clip, so no sound now.
-export type SayLine = { videoId: string; text: string; start: number; end: number; source?: Source | null; busy?: boolean };
+export type SayLine = { videoId: string; text: string; start: number; end: number; source?: Source | null; at?: number; precision?: React.ReactNode; busy?: boolean };
 
 // strip: a row drawn with the card's own player; backdrop: style for the click-away layer (a hole over the line, so its words stay clickable).
 // busy: this card's own word clip is being cut for Anki (the strip goes quiet).
@@ -158,7 +158,8 @@ const DefinitionPanel: React.FC<{
 
   // Its own little player: the page's video keeps its place and its pause. Gone with the popup.
   const clip = useClip();
-  const [spot, setSpot] = useState<{ src: Source | null; at: WordSpot | null } | null>(null); // null = still finding it
+  const origin = JSON.stringify([def.word, def.context, say?.videoId, say?.start, say?.end, say?.text, say?.at, say?.source?.path, say?.source?.offset]);
+  const [spot, setSpot] = useState<{ origin: string; src: Source | null; at: WordSpot | null } | null>(null); // null = still finding it
   const [wordLang, setWordLang] = useState<DictLang | null>(null);
   const [isGenerated, setIsGenerated] = useState(false);
   const lookedRecordedRef = useRef<string>('');
@@ -182,36 +183,17 @@ const DefinitionPanel: React.FC<{
     return () => { live = false; };
   }, [def.word, def.context, def.loading, say?.videoId]);
   useEffect(() => {
+    setSpot(null);
     if (!say || !def.word) return;
     let live = true;
     // Original gone and this line kept: its saved sound, not the silent missing file (lineSourceFor).
     const src = say.source !== undefined ? Promise.resolve(say.source) : lineSourceFor(say.videoId, say.text, say.start, say.end);
     Promise.all([src, loadWords(say.videoId)]).then(([s, words]) => {
-      if (live) setSpot({ src: s, at: locateWord({ text: say.text, startTime: say.start, endTime: say.end }, def.word!, words) });
-    });
+      if (live) setSpot({ origin, src: s, at: locateWord({ text: say.text, startTime: say.start, endTime: say.end }, def.word!, words, say.at) });
+    }).catch(() => { if (live) setSpot({ origin, src: null, at: null }); });
     return () => { live = false; };
-  }, [say?.videoId, say?.text, say?.start, say?.end, say?.source]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [origin]); // eslint-disable-line react-hooks/exhaustive-deps
   const tts = isWordTtsMode(say?.videoId, getWordVoice());
-  const hasClip = !!spot?.src && !!spot.at;
-  const canSay = (tts || hasClip) && !say?.busy && add.busy === null;
-  const spotNow = useRef(spot); // the fallback plays where the word is by then, not at the click
-  spotNow.current = spot;
-  const sayWord = () => {
-    if (!canSay || !say) return;
-    const url = tts && def.word ? wordVoiceUrl(def.word, say.videoId) : Promise.resolve(null);
-    clip.playVoice(url, () => {
-      const s = spotNow.current;
-      if (s?.src && s.at) clip.play(s.src, s.at.from, s.at.to);
-      else if (tts && def.word) clip.speakText(def.word, wordLang ?? langFromPictureId(say?.videoId));
-    });
-  };
-  const sayBtn = say && (
-    <Btn square size="sm" flat disabled={!canSay} onClick={() => { sayWord(); }}
-      title={spot && !spot.at && !tts ? t('definition.sayNone') : t(tts ? 'definition.sayWord' : 'definition.say')} aria-label={t(tts ? 'definition.sayWord' : 'definition.say')} className="shrink-0 self-center">
-      <Volume2 size={15} />
-    </Btn>
-  );
-
   // id = "entry:sense" or "ai"; the popup is remounted per word, so ids never clash.
   const fieldsOf = (id: string): { definition: string; example?: string } | null => {
     if (id === 'ai') return def.data ? { definition: aiHtml(def.data) } : null;
@@ -295,12 +277,16 @@ const DefinitionPanel: React.FC<{
 
   return (
   <div className="fixed inset-0 z-40 fade-in" style={listen?.backdrop} onMouseDown={onClose}>
-  {(say || listen) && clip.video('hidden')}
+  {clip.video('hidden')}
   <Card className="absolute !rounded-2xl shadow-lift flex flex-col" style={placeBeside(def.anchor)} role="dialog" aria-label={t('definition.ariaLabel')} onMouseDown={e => e.stopPropagation()}>
     <Btn square size="sm" flat onClick={onClose} title={t('common.close')} className="!absolute right-2 top-2 z-10"><X size={15} /></Btn>
     {listen && <div data-def-listen className="shrink-0 border-b border-line pl-3 pr-11 py-2">{listen.strip(clip, !!say?.busy || add.busy !== null)}</div>}
 
     <div className="flex-1 overflow-y-auto p-4 pr-10">
+      {say?.precision}
+      <LookupTools key={origin}
+        word={def.word ?? ''} context={def.context || say?.text || ''} lang={wordLang} say={say}
+        clip={clip} spot={spot?.origin === origin ? spot : null} tts={tts} busy={!!say?.busy || add.busy !== null}>
       {def.loading ? (
         <div className="flex items-center gap-3 text-sm text-mute"><Loader2 size={18} className="animate-spin" /> {t('definition.asking')}</div>
       ) : def.dict ? (
@@ -325,7 +311,6 @@ const DefinitionPanel: React.FC<{
               <div key={ei} className="space-y-3">
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   <h4 className="font-serif text-2xl leading-none break-words">{e.word}</h4>
-                  {ei === 0 && sayBtn}
                   {e.phonetic && <span className="text-sm text-mute font-mono">{e.phonetic}</span>}
                   {meta?.pitch?.slice(0, 2).map((p, pi) => (
                     <Stamp key={`p-${pi}`} tone="shade">[{p.positions.join(',')}]</Stamp>
@@ -350,7 +335,7 @@ const DefinitionPanel: React.FC<{
       ) : def.data ? (
         <div className="flex gap-3 items-start">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2"><h4 className="font-serif text-2xl leading-none break-words">{def.data.word}</h4>{sayBtn}</div>
+            <div className="flex items-center gap-2"><h4 className="font-serif text-2xl leading-none break-words">{def.data.word}</h4></div>
             <Stamp tone="shade" className="mt-2">{def.data.partOfSpeech}</Stamp>
             <p className="text-sm leading-relaxed mt-2">{def.data.definition}</p>
             {def.data.culture && <div className="mt-3"><CultureNote text={def.data.culture} /></div>}
@@ -365,6 +350,7 @@ const DefinitionPanel: React.FC<{
       ) : (
         <p className="text-sm text-mute">{t('definition.emptyHint')}</p>
       )}
+      </LookupTools>
       {alreadyHint && (
         <p className="mt-2.5 text-xs text-mute" role="status">{t('story.alreadyInDeck')}</p>
       )}

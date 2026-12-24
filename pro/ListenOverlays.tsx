@@ -147,6 +147,7 @@ export const ListenOverlays: React.FC<{
   cardsNode: React.ReactNode;
   def: DefinitionState;
   lookLine: Subtitle | null;
+  precision?: { at?: number; controls: React.ReactNode };
   onCloseLookup: () => void;
   onExplain: () => void;
   onKeepWord?: (word: string, definition: string, example: string, ai: string) => void | WordSaveOutcome | Promise<void | WordSaveOutcome>;
@@ -159,7 +160,7 @@ export const ListenOverlays: React.FC<{
   onThroughRest, onCloseSummary, onJumpLine, onWord, onDrill, onKeepEnd,
   passCard, hard, easy, hasSaved, onStartPass, onMoveOn, onClosePassCard,
   onClosePicker, onOpenRecord, drill, onCloseDrill, onFinishDrill, cardsNode,
-  def, lookLine, onCloseLookup, onExplain, onKeepWord, onAskTutorFromDef, tutorTarget, onCloseTutor,
+  def, lookLine, precision, onCloseLookup, onExplain, onKeepWord, onAskTutorFromDef, tutorTarget, onCloseTutor,
 }) => {
   const t = useT();
   return (
@@ -218,7 +219,7 @@ export const ListenOverlays: React.FC<{
           onExplain={onExplain}
           onKeepWord={onKeepWord}
           onAskTutor={onAskTutorFromDef}
-          say={lookLine ? { videoId: record.id, text: lookLine.text, start: lookLine.startTime, end: lookLine.endTime } : null}
+          say={lookLine ? { at: precision?.at, precision: precision?.controls, videoId: record.id, text: lookLine.text, start: lookLine.startTime, end: lookLine.endTime } : null}
         />
       )}
       {tutorTarget && <AiTutorDrawer target={tutorTarget} onClose={onCloseTutor} />}

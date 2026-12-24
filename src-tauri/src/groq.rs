@@ -24,6 +24,18 @@ pub(crate) async fn send_to(
   lang: &str,
   (audio, name, mime): (Vec<u8>, &str, &str),
 ) -> Result<Resp, String> {
+  let text = upload(client, url, model, api_key, lang, (audio, name, mime)).await?;
+  serde_json::from_str(&text).map_err(|e| format!("cloud:{e}"))
+}
+
+async fn upload(
+  client: &reqwest::Client,
+  url: &str,
+  model: &str,
+  api_key: &str,
+  lang: &str,
+  (audio, name, mime): (Vec<u8>, &str, &str),
+) -> Result<String, String> {
   let boundary = format!("lc{}", uuid::Uuid::new_v4().simple());
   let mut fields = vec![
     ("model", model),
@@ -50,7 +62,28 @@ pub(crate) async fn send_to(
   if status != 200 {
     return Err(http_error(status, &text));
   }
-  serde_json::from_str(&text).map_err(|e| format!("cloud:{e}"))
+  Ok(text)
+}
+
+pub(crate) async fn send_timed(
+  client: &reqwest::Client,
+  url: &str,
+  model: &str,
+  api_key: &str,
+  lang: &str,
+  audio: (Vec<u8>, &str, &str),
+) -> Result<Resp, String> {
+  let text = upload(client, url, model, api_key, lang, audio).await?;
+  parse_timed(&text)
+}
+
+fn parse_timed(text: &str) -> Result<Resp, String> {
+  let resp: Resp = serde_json::from_str(text).map_err(|e| format!("cloud:{e}"))?;
+  if resp.segments.is_empty() && serde_json::from_str::<serde_json::Value>(text)
+    .ok().is_some_and(|v| v["text"].as_str().is_some_and(|s| !s.trim().is_empty())) {
+    return Err("cloud:timestamps".into());
+  }
+  Ok(resp)
 }
 
 // Raw codes; utils/importJob.ts formatImportError turns them into sentences.
@@ -66,4 +99,12 @@ fn http_error(status: u16, body: &str) -> String {
     403 => format!("cloud:denied:{msg}"),
     _ => format!("cloud:HTTP {status} {msg}"),
   }
+}
+
+#[test]
+fn timed_response_rejects_untimed_text_and_allows_silent_pieces() {
+  assert!(matches!(parse_timed(r#"{"text":"line"}"#), Err(e) if e == "cloud:timestamps"));
+  assert!(parse_timed(r#"{"text":""}"#).is_ok());
+  let timed = parse_timed(r#"{"segments":[{"text":"word","start":0,"end":1}]}"#).unwrap();
+  assert_eq!(timed.segments.len(), 1);
 }

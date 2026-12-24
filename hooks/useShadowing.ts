@@ -26,7 +26,7 @@ import {
 } from '../utils/shadowing';
 import { matches } from '../utils/shortcuts';
 import { getShadowing } from '../utils/storage';
-import { getTranscribeConfig, type TranscribeConfig } from '../utils/transcribeConfig';
+import { asrCredential, getTranscribeConfig, type TranscribeConfig } from '../utils/transcribeConfig';
 import { useShadowLoopHold } from './useShadowLoopHold';
 
 export type ShadowPhase = 'idle' | 'recording' | 'ready' | 'diagnosing' | 'diagnosed';
@@ -98,9 +98,9 @@ export function resolveDesktopAsr(
     return ok(cfg.bailianKey) ? { wavBytes, lang, engine: 'bailian', apiKey: cfg.bailianKey.trim(), signal } : null;
   }
   if (cfg.mode === 'custom') {
-    if (!cfg.customUrl.trim() || !ok(cfg.customKey)) return null;
+    if (!cfg.customUrl.trim() || !ok(asrCredential(cfg))) return null;
     return {
-      wavBytes, lang, engine: 'custom', apiKey: cfg.customKey.trim(),
+      wavBytes, lang, engine: 'custom', apiKey: asrCredential(cfg),
       apiUrl: cfg.customUrl.trim(), model: cfg.customModel.trim() || 'whisper-1', signal,
     };
   }

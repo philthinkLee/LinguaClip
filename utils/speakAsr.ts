@@ -10,7 +10,7 @@ import {
 } from './desktopMedia';
 import { IS_WINDOWS } from './platform';
 import type { DrillAsrState, SpeakAsrApi } from './speakDrill/contract';
-import { getTranscribeConfig, type TranscribeConfig } from './transcribeConfig';
+import { asrCredential, getTranscribeConfig, type TranscribeConfig } from './transcribeConfig';
 
 // 本机专用偏好键（不进跨端同步白名单）：记录用户在「本机模式」下是否显式点过「改用已配的云端识别」。
 export const SPEAK_DRILL_ASR_KEY = 'linguaclip_speak_drill_asr';
@@ -51,10 +51,10 @@ function activeCloudTarget(cfg: TranscribeConfig): CloudTarget | null {
   }
   if (cfg.mode === 'custom') {
     const apiUrl = cfg.customUrl.trim();
-    if (!apiUrl || !okKey(cfg.customKey)) return null;
+    if (!apiUrl || !okKey(asrCredential(cfg))) return null;
     return {
       engine: 'custom',
-      apiKey: cfg.customKey.trim(),
+      apiKey: asrCredential(cfg),
       apiUrl,
       model: cfg.customModel.trim() || 'whisper-1',
     };
@@ -67,10 +67,10 @@ function anyCloudTarget(cfg: TranscribeConfig): CloudTarget | null {
   if (okKey(cfg.groqKey)) return { engine: 'groq', apiKey: cfg.groqKey.trim() };
   if (okKey(cfg.bailianKey)) return { engine: 'bailian', apiKey: cfg.bailianKey.trim() };
   const apiUrl = cfg.customUrl.trim();
-  if (apiUrl && okKey(cfg.customKey)) {
+  if (apiUrl && okKey(asrCredential(cfg))) {
     return {
       engine: 'custom',
-      apiKey: cfg.customKey.trim(),
+      apiKey: asrCredential(cfg),
       apiUrl,
       model: cfg.customModel.trim() || 'whisper-1',
     };

@@ -31,7 +31,7 @@ pub fn home_dir() -> Result<PathBuf, String> {
 #[cfg(not(target_os = "android"))]
 pub fn own_dir() -> Result<PathBuf, String> {
   let videos = if cfg!(windows) { "Videos" } else { "Movies" };
-  Ok(home_dir()?.join(videos).join("LinguaClip"))
+  Ok(home_dir()?.join(videos).join(if option_env!("LINGUACLIP_PREVIEW").is_some() { "LinguaClip Lab" } else { "LinguaClip" }))
 }
 
 #[cfg(target_os = "android")]

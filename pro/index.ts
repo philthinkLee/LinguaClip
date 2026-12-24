@@ -16,4 +16,5 @@ export { default as ProFooter } from './ProFooter';
 export { ProHost } from './LicenseDialogs';
 export { StarterHost, HomeStarter } from './Starter';
 // The official build updates itself from linguaclipapp.com (docs/update.md).
-export const UPDATES = true;
+import { labBuild } from '../utils/labBuild';
+export const UPDATES = !labBuild;

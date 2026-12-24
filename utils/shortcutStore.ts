@@ -26,7 +26,7 @@ const OLD_BINDABLE = /^(Key[A-Z]|Digit\d|ArrowUp|ArrowDown)$/;
 
 export type Custom = Record<string, Combo>;
 
-const clean = (c: { code: string; mod?: unknown; shift?: unknown }): Combo => ({ code: c.code, mod: !!c.mod, shift: !!c.shift });
+const clean = (c: { code: string; mod?: unknown; shift?: unknown; alt?: unknown }): Combo => ({ code: c.code, mod: !!c.mod, shift: !!c.shift, ...(c.alt === true ? { alt: true } : {}) });
 
 export function parseCustom(raw: unknown): Custom {
   const out: Custom = {};

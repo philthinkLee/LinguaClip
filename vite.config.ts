@@ -86,6 +86,7 @@ export default defineConfig(({ command }) => {
       },
       plugins: [react(), ...(browserDev ? [corsProxy] : [])],
       define: {
+        __LC_PREVIEW__: JSON.stringify(!!process.env.LINGUACLIP_PREVIEW),
         __DEV_HOME__: JSON.stringify(browserDev ? home : ''),
       },
       resolve: {

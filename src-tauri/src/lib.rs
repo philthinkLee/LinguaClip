@@ -1,3 +1,4 @@
+mod lab_keys;
 mod ai_stream;
 mod android_asr_cmds;
 mod android_cmds;
@@ -99,7 +100,10 @@ pub fn run() {
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![
+      lab_keys::lab_read_keys,
+      lab_keys::lab_write_keys,
       import::start_import,
+      import::test_asr_file,
       import::cancel_import,
       import::open_youtube_login,
       import::youtube_playlist,

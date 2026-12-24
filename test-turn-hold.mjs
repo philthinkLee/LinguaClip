@@ -121,7 +121,7 @@ await section('返修 6', async () => {
   assert.equal(v.plays, 0, 'a late load never starts playback behind the overlay');
   c = render();
   c.togglePause();
-  assert.deepEqual([v.plays, v.seeks.at(-1)], [1, 4], 'back: play starts the line from its start');
+  assert.deepEqual([v.plays, v.seeks.at(-1)], [1, 3.8], 'back: play starts 200 ms before the line without clipping its onset');
 });
 
 // --- 返修 7：Anki 借用主播放器：每次写 currentTime 之前先断曝光，借用前先结清正常播放的末段 ---

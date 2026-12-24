@@ -31,7 +31,8 @@ pub(crate) fn transcribe(
   wav: &Path,
   stem: &Path,
 ) -> Result<Vec<Word>, String> {
-  transcribe_in_pieces(on_pct, provider, api_key, lang, wav, stem, provider.piece_secs())
+  let secs = provider.piece_secs();
+  transcribe_in_pieces(on_pct, provider, api_key, lang, wav, stem, secs)
 }
 
 pub(crate) fn transcribe_in_pieces(
@@ -49,7 +50,7 @@ pub(crate) fn transcribe_in_pieces(
     read_samples(&mut file, data_at, from, len).unwrap_or_default()
   });
 
-  let client = build_http_client(None)?;
+  let client = build_http_client(provider.endpoint())?;
 
   let mut resps: Vec<Resp> = Vec::new();
   let mut offsets: Vec<u64> = Vec::new();
@@ -58,12 +59,7 @@ pub(crate) fn transcribe_in_pieces(
     // The card was deleted: send no more pieces (each one costs the user's quota).
     crate::import_queue::check()?;
     let audio = piece_audio(&mut file, data_at, from, to, stem, i)?;
-    resps.push(crate::cloud_pieces::until_cancelled(async {
-      match provider {
-        Provider::Groq => crate::groq::send(&client, api_key, lang, audio).await,
-        Provider::Bailian => crate::bailian::send(&client, api_key, lang, audio).await,
-      }
-    })?);
+    resps.push(crate::cloud_pieces::until_cancelled(provider.send(&client, api_key, lang, audio))?);
     offsets.push(from * 1000 / RATE);
     on_pct(((i + 1) * 100 / pieces.len()) as u32);
   }
@@ -87,14 +83,9 @@ pub(crate) fn transcribe_range(
   let (data_at, samples) = wav_data(wav).map_err(|e| format!("extract:{e}"))?;
   let mut file = std::fs::File::open(wav).map_err(|e| format!("extract:{e}"))?;
   let (from, to) = ((from_ms * RATE / 1000).min(samples), (to_ms * RATE / 1000).min(samples));
-  let client = build_http_client(None)?;
+  let client = build_http_client(provider.endpoint())?;
   let audio = piece_audio(&mut file, data_at, from, to, stem, 0)?;
-  let resp = tauri::async_runtime::block_on(async {
-    match provider {
-      Provider::Groq => crate::groq::send(&client, api_key, lang, audio).await,
-      Provider::Bailian => crate::bailian::send(&client, api_key, lang, audio).await,
-    }
-  })?;
+  let resp = crate::cloud_pieces::until_cancelled(provider.send(&client, api_key, lang, audio))?;
   let offset_ms = from * 1000 / RATE;
   let cues = resp
     .segments
@@ -107,4 +98,13 @@ pub(crate) fn transcribe_range(
     })
     .collect();
   Ok((cues, in_order(punctuate(&resp, offset_ms))))
+}
+
+pub(crate) async fn probe(provider: Provider, key: &str, audio: (Vec<u8>, &str, &str)) -> Result<bool, String> {
+  let client = build_http_client(provider.endpoint())?;
+  let resp = provider.send(&client, key, "auto", audio).await?;
+  if !resp.segments.iter().any(|s| s.end > s.start && !s.text.trim().is_empty()) {
+    return Err("cloud:empty".into());
+  }
+  Ok(resp.words.iter().any(|w| w.end > w.start && !w.word.trim().is_empty()))
 }

@@ -165,7 +165,8 @@ pub fn parts_dir() -> PathBuf {
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     local.unwrap_or_else(|| home().join("AppData/Local")).join("com.linguaclip.app/whisper")
   } else {
-    home().join("Library/Application Support/com.linguaclip.app/whisper")
+    let id = if option_env!("LINGUACLIP_PREVIEW").is_some() { "com.linguaclip.lab" } else { "com.linguaclip.app" };
+    home().join("Library/Application Support").join(id).join("whisper")
   }
 }
 

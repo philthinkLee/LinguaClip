@@ -222,3 +222,9 @@ assert.ok(live.isDefault('reader.play') && !live.isDefault('watch.save'), 'unrel
 store.clear();
 
 console.log('shortcuts ok');
+
+// 查词面板和定位条可同时打开。不能把同一个键分给两者。
+assert.equal(takenBy('anchor.playFrom', k('KeyR'), defaults), 'lookup.say');
+assert.equal(takenBy('lookup.say', k('Enter'), defaults), 'anchor.playFrom');
+assert.ok(live.matches(ev('ArrowRight', 'ArrowRight', { altKey: true }), 'anchor.nextWord'));
+assert.ok(!live.matches(ev('ArrowRight', 'ArrowRight'), 'anchor.nextWord'));

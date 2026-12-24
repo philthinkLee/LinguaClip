@@ -14,6 +14,8 @@ export type StartImportArgs = {
   gpu: boolean;
   gpuName: string | null;
   apiKey: string | null;
+  asrUrl?: string;
+  asrModel?: string;
   convert: boolean;
   subs: string | null;
   name: string | null;

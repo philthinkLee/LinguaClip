@@ -10,6 +10,7 @@ import { IS_WINDOWS } from '../utils/platform';
 import { Btn, Field, Seg, inputCls } from './ui';
 import ConvertToolRow from './ConvertToolRow';
 import { YouTubeQualityRow, YouTubeToolRow } from './SettingsYouTube';
+import { AsrEndpointSettings } from './AsrEndpointSettings';
 import SettingsFold from './SettingsFold';
 import { highlightCls, SettingControlRow, SettingsCard, SettingsPageHeader, SettingSwitchRow } from './SettingsRows';
 
@@ -25,7 +26,7 @@ const SettingsTranscribe: React.FC<{
   const [config, setConfig] = useState<TranscribeConfig>(getTranscribeConfig);
   const [location, setLocation] = useState<{ dir: string; model: string | null } | null>(null);
   const [gpus, setGpus] = useState<{ name: string; discrete: boolean }[]>([]);
-  const cloud = config.mode === 'local' ? null : CLOUD[config.mode];
+  const cloud = config.mode === 'cloud' || config.mode === 'bailian' ? CLOUD[config.mode] : null;
   const key = cloud ? config[cloud.keyField] : '';
   const badKey = !!key && isBadKey(key.trim());
 
@@ -64,21 +65,24 @@ const SettingsTranscribe: React.FC<{
           <SettingControlRow
             id="s-transcribe-mode"
             label={t('transcribe.mode')}
-            hint={t(config.mode === 'cloud' ? 'transcribe.cloudHint' : config.mode === 'bailian' ? 'transcribe.bailianHint' : 'transcribe.localHint')}
+            hint={t(config.mode === 'custom' ? 'transcribe.customHint' : config.mode === 'cloud' ? 'transcribe.cloudHint' : config.mode === 'bailian' ? 'transcribe.bailianHint' : 'transcribe.localHint')}
             highlighted={highlightId === 's-transcribe-mode'}
           >
             <Seg<TranscribeMode>
               size="sm"
+              className="flex-wrap"
               value={config.mode}
               onChange={mode => update({ mode })}
               options={[
                 { value: 'local', label: t('transcribe.local') },
                 { value: 'cloud', label: t('transcribe.cloud') },
                 { value: 'bailian', label: t('transcribe.bailian') },
+                { value: 'custom', label: t('transcribe.customDesktop') },
               ]}
             />
           </SettingControlRow>
 
+          {config.mode === 'custom' && <AsrEndpointSettings config={config} update={update} />}
           {config.mode === 'local' && (
             <SettingControlRow
               id="s-transcribe-model"

@@ -10,7 +10,7 @@ import { canRetranscribe, keepCurrentSubtitles, startRetranscribe } from '../uti
 
 async function confirmAndStart(v: VideoRecord, onChanged: () => void): Promise<void> {
   const mode = getTranscribeConfig().mode;
-  const cloud = mode === 'cloud' || mode === 'bailian' ? t(CLOUD[mode].name) : null;
+  const cloud = mode === 'cloud' || mode === 'bailian' ? t(CLOUD[mode].name) : mode === 'custom' ? t('transcribe.customDesktop') : null;
   const ok = await dialog.confirm(
     t('retranscribe.title', { name: v.displayName }),
     t('retranscribe.body', {

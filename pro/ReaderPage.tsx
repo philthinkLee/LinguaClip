@@ -1,3 +1,4 @@
+import { usePrecision } from './usePrecision';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loose, matches } from '../utils/shortcuts';
 import { Loader2, Play, Volume2, X } from 'lucide-react';
@@ -109,7 +110,7 @@ const ReaderPage: React.FC<{
   const {
     scroller, noteRef, video, clip, paused, done, playingId, status,
     autoClip, setAutoClipPref,
-    lineClip, onListen, onView, playOn, playSection, closePlayer, togglePause, holdForTurn,
+    topLine, run, lineClip, onListen, onView, playOn, playSection, closePlayer, togglePause, holdForTurn,
     touched, onScroll, jumpTo, scrollToLine, scrollToSection, flushPlace, leaveForWay, vref,
   } = useReaderClip({ recordId: record.id, videoPath: hasMedia ? record.videoPath : undefined, kept: keptSound, lines, sections, resumeAt, startSec, jaVersion, kana });
 
@@ -221,11 +222,20 @@ const ReaderPage: React.FC<{
     onSeen: turn.noteText,
     onPlay: autoClip && hasMedia ? line => lineClip(line, true) : undefined,
   });
-  const onWordClick = useCallback((word: string, line: Subtitle) => {
+  const { choose, ...precision } = usePrecision(record.id, hasMedia, !!def.word,
+    () => lines.find(l => l.id === playingId) ?? topLine?.() ?? resumeAt ?? lines[0] ?? null,
+    (word, line, at) => onWordClick(word, line, at),
+    (line, from, to, repeat) => {
+      closeDef();
+      run({ kind: 'from', view: true, line, from, to: to ?? Number.MAX_VALUE, repeat });
+    }, closePlayer);
+  const onWordClick = useCallback((word: string, line: Subtitle, at?: number) => {
+    if (clip?.repeat) closePlayer();
+    choose(word, line, at);
     clearPopoverOnly();
     turn.noteText(line);
     onWord(word, line);
-  }, [clearPopoverOnly, onWord, turn]);
+  }, [clearPopoverOnly, onWord, turn, choose, clip?.repeat, closePlayer]);
   const onSplitWord = useCallback((word: string, line: Subtitle) => {
     closePhrasePopover();
     turn.noteText(line);
@@ -239,6 +249,7 @@ const ReaderPage: React.FC<{
     if (e.isComposing || e.keyCode === 229) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (drill || tutorTarget || editIndex !== null || tocOpen) return; // modal/drawer keeps every key to itself
+    if (!summary && !aaOpen && !popoverRef.current && !turn.open && precision.key(e)) return;
     if (loose(e, 'reader.close')) {
       if (def.word !== null || popoverRef.current || aaOpen || summary || clip) e.preventDefault();
       if (def.word !== null) closeDef();
@@ -344,6 +355,7 @@ const ReaderPage: React.FC<{
         </>}
       />
 
+      {precision.bar}
       <div className="flex-1 min-h-0 flex">
         <div ref={scroller} onScroll={handleScroll} className="flex-1 min-w-0 overflow-y-auto">
           <div className={`${READER_WIDTH[width]} mx-auto px-8 pt-10 pb-16`}>
@@ -479,7 +491,7 @@ const ReaderPage: React.FC<{
         <DefinitionPanel key={def.word} def={def} onClose={closeDef} onExplain={explain} onKeepWord={activeLookLine ? keepWord : undefined} express={activeLookLine ? ew.wordBtn(activeLookLine) : undefined}
           footer={activeLookLine ? lineActions(activeLookLine, closeDef, onAskTutorFromDef) : undefined}
           at={activeLookLine ? { videoId: record.id, start: activeLookLine.startTime } : null}
-          say={hasMedia && activeLookLine ? { videoId: record.id, text: activeLookLine.text, start: activeLookLine.startTime, end: activeLookLine.endTime } : null} />
+          say={hasMedia && activeLookLine ? { at: precision.at, precision: precision.controls, videoId: record.id, text: activeLookLine.text, start: activeLookLine.startTime, end: activeLookLine.endTime } : null} />
       )}
       {tutorTarget && <AiTutorDrawer target={tutorTarget} onClose={() => setTutorTarget(null)} />}
       {editIndex !== null && (

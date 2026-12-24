@@ -9,6 +9,8 @@ import '@fontsource/instrument-sans/600.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import { invoke } from '@tauri-apps/api/core';
+import { loadLabCredentials } from './utils/labCredentials';
 import RestoreFailed from './components/RestoreFailed';
 import { afterStart, bootRestore } from './utils/restore';
 import { resumePendingRemap } from './utils/reviewRemap';
@@ -31,6 +33,10 @@ const render = () => root.render(
 // A restore the user started finishes here, before the app (and anything that writes) is up
 // (docs/backup.md); while it isn't done, only the failure screen shows.
 const boot = async () => {
+  try { await loadLabCredentials(invoke); } catch {
+    root.render(<div role="alert" className="p-8">无法读取 LinguaClip Lab 的 Mac 钥匙串。请允许访问后重新打开应用，避免覆盖已有密钥。</div>);
+    return;
+  }
   const r = await bootRestore();
   if ('pending' in r) {
     root.render(<RestoreFailed pending={r.pending} error={r.error} />);

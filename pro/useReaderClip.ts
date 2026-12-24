@@ -1,3 +1,4 @@
+import { lineFrom } from '../utils/lineLead';
 // 阅读器视频小窗控制：单句/续播/整段播放、自动播词与跟随滚动协调。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Subtitle, VideoSection } from '../types';
@@ -19,6 +20,7 @@ export type ReaderClip = {
   line?: Subtitle;
   section?: number;
   done?: boolean;
+  repeat?: boolean;
 };
 
 export interface UseReaderClipOptions {
@@ -68,18 +70,22 @@ export function useReaderClip({
     setClip(c);
     setPaused(false);
     restart.current = false;
-    playRef.current(src, c.from, c.to, () => setClip(k => (k === c ? { ...c, done: true } : k)));
+    const playOnce = () => playRef.current(src, c.from, c.to, played => {
+      if (played && c.repeat && vref.current && c.from < vref.current.duration) playOnce();
+      else setClip(k => (k === c ? { ...c, done: true } : k));
+    });
+    playOnce();
   }, []);
   const lineClip = useCallback((line: Subtitle, view: boolean) => {
     const { startPadding, endPadding } = getAudioPaddingConfig();
-    run({ kind: 'line', view, line, from: Math.max(0, line.startTime - startPadding / 1000), to: line.endTime + endPadding / 1000 });
+    run({ kind: 'line', view, line, from: Math.min(lineFrom(line.startTime), Math.max(0, line.startTime - startPadding / 1000)), to: line.endTime + endPadding / 1000 });
   }, [run]);
   const onListen = useCallback((line: Subtitle) => lineClip(line, false), [lineClip]);
   const onView = useCallback((line: Subtitle) => lineClip(line, true), [lineClip]);
-  const playOn = useCallback((line: Subtitle) => run({ kind: 'from', view: true, line, from: line.startTime, to: Number.MAX_VALUE }), [run]);
+  const playOn = useCallback((line: Subtitle) => run({ kind: 'from', view: true, line, from: lineFrom(line.startTime), to: Number.MAX_VALUE }), [run]);
   const playSection = (i: number) => {
     const subs = sections[i]?.subtitles;
-    if (subs?.length) run({ kind: 'section', view: true, section: i, from: subs[0].startTime, to: subs[subs.length - 1].endTime + 0.5 });
+    if (subs?.length) run({ kind: 'section', view: true, section: i, from: lineFrom(subs[0].startTime), to: subs[subs.length - 1].endTime + 0.5 });
   };
   const closePlayer = () => { stop(); setClip(null); };
   const togglePause = () => {
@@ -220,7 +226,7 @@ export function useReaderClip({
   return {
     scroller, noteRef, video, clip, paused, done, playingId, status,
     autoClip, setAutoClipPref,
-    lineClip, onListen, onView, playOn, playSection, closePlayer, togglePause, holdForTurn,
+    topLine, run, lineClip, onListen, onView, playOn, playSection, closePlayer, togglePause, holdForTurn,
     touched, onScroll, jumpTo, scrollToLine, scrollToSection, flushPlace, leaveForWay,
     vref, // the small player (「轮到你说」counts what it actually played as seen)
   };

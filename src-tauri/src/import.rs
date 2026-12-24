@@ -40,6 +40,8 @@ pub fn start_import(
   gpu: Option<bool>,
   gpu_name: Option<String>,
   api_key: Option<String>,
+  asr_url: Option<String>,
+  asr_model: Option<String>,
   convert: Option<bool>,
   subs: Option<String>,
   name: Option<String>,
@@ -74,12 +76,17 @@ pub fn start_import(
   let engine = match engine.as_deref().unwrap_or("local") {
     _ if subs.is_some() => Engine::Local(crate::whisper_setup::Tier::Standard, false),
     "local" => Engine::Local(crate::whisper_setup::Tier::parse(model.as_deref().unwrap_or("standard"))?, gpu.unwrap_or(false)),
-    cloud @ ("groq" | "bailian") => {
+    cloud @ ("groq" | "bailian" | "custom") => {
       let key = api_key.unwrap_or_default().trim().to_string();
       if key.is_empty() {
         return Err("cloud:key".into());
       }
-      let provider = if cloud == "groq" { crate::cloud_asr::Provider::Groq } else { crate::cloud_asr::Provider::Bailian };
+      use crate::cloud_asr::Provider;
+      let provider = match cloud {
+        "custom" => Provider::compatible(asr_url.as_deref().unwrap_or_default(), asr_model.as_deref().unwrap_or_default())?,
+        "groq" => Provider::Groq,
+        _ => Provider::Bailian,
+      };
       Engine::Cloud { provider, api_key: key }
     }
     _ => return Err("bad-engine".into()),
@@ -158,4 +165,25 @@ pub async fn youtube_playlist(url: String) -> Result<PlaylistInfo, String> {
   tauri::async_runtime::spawn_blocking(move || playlist::read_playlist_blocking(url))
     .await
     .map_err(|e| format!("playlist:{e}"))?
+}
+
+// User-selected short audio only. Never start a billable request on settings changes.
+#[tauri::command]
+pub async fn test_asr_file(
+  asr_url: String,
+  asr_model: String,
+  api_key: String,
+  audio: Vec<u8>,
+  extension: String,
+) -> Result<bool, String> {
+  let provider = crate::cloud_asr::Provider::compatible(&asr_url, &asr_model)?;
+  if api_key.trim().is_empty() { return Err("cloud:key".into()); }
+  if audio.is_empty() || audio.len() > 1024 * 1024 { return Err("cloud:toolarge".into()); }
+  let (name, mime) = match extension.as_str() {
+    "wav" => ("probe.wav", "audio/wav"),
+    "mp3" => ("probe.mp3", "audio/mpeg"),
+    "m4a" => ("probe.m4a", "audio/mp4"),
+    _ => return Err("bad-audio".into()),
+  };
+  crate::cloud_asr::probe(provider, api_key.trim(), (audio, name, mime)).await
 }

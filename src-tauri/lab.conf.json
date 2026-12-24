@@ -1,0 +1,5 @@
+{
+  "productName": "LinguaClip Lab",
+  "identifier": "com.linguaclip.lab",
+  "plugins": { "updater": { "endpoints": [] } }
+}

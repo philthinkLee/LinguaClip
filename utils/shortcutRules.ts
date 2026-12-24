@@ -4,7 +4,7 @@ import { ACTION, ACTIONS, isLive, maySharePair, type Combo } from './shortcutAct
 // Pages where you type (dictation, the blank) take ⌘ combos or keys that print
 // nothing; the others take plain letters / digits too (docs/shortcuts.md).
 
-type Rule = { single: boolean };
+type Rule = { id?: string; single: boolean };
 
 // ⌘ / Ctrl + these is the system's or editing's: copy, paste, select all, undo, redo, quit, close, hide, minimise, find, print, save.
 const RESERVED = ['KeyC', 'KeyV', 'KeyA', 'KeyZ', 'KeyY', 'KeyQ', 'KeyW', 'KeyH', 'KeyM', 'KeyF', 'KeyG', 'KeyP', 'KeyS'];
@@ -17,6 +17,7 @@ const PRINTING = /^(Key[A-Z]|Digit\d|Minus|Equal|BracketLeft|BracketRight|Backsl
 export const typesText = (c: Combo) => !c.mod && (c.code === 'Space' || PRINTING.test(c.code));
 
 export function validCombo(rule: Rule, c: Combo): boolean {
+  if (c.alt) return !!rule.id?.startsWith('anchor.') && !c.mod && !c.shift && /^Arrow(Left|Right)$/.test(c.code);
   if (c.mod) {
     if (MOD_KEYS.test(c.code)) return !RESERVED.includes(c.code);
     // ⌘Space / ⌘Tab belong to the system; ⌘⌫ / ⌘← / ⌘→ edit text where you type.
@@ -33,7 +34,7 @@ export function refuse(rule: Rule, c: Combo): 'needMod' | 'reserved' | null {
   return !c.mod && PRINTING.test(c.code) ? 'needMod' : 'reserved';
 }
 
-export const sameCombo = (a: Combo, b: Combo) => a.code === b.code && !!a.mod === !!b.mod && !!a.shift === !!b.shift;
+export const sameCombo = (a: Combo, b: Combo) => a.code === b.code && !!a.alt === !!b.alt && !!a.mod === !!b.mod && !!a.shift === !!b.shift;
 
 type Table = Record<string, Combo>;
 

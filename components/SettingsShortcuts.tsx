@@ -10,7 +10,7 @@ import { pageOf } from '../utils/shortcutActions';
 // Every shortcut, one tab per page (docs/shortcuts.md「全部快捷键可改」). Click a key,
 // press the new one; click again to cancel. A key another live action holds, or one
 // the page can't take, is refused on the spot.
-const HINT: Record<Page, DictKey> = { dict: 'shortcuts.hintDict', watch: 'shortcuts.hintWatch', review: 'shortcuts.hintReview', reader: 'shortcuts.hintReader' };
+const HINT: Record<Page, DictKey> = { lookup: 'keys.lookupHint', anchor: 'keys.anchorHint', dict: 'shortcuts.hintDict', watch: 'shortcuts.hintWatch', review: 'shortcuts.hintReview', reader: 'shortcuts.hintReader' };
 
 const SettingsShortcuts: React.FC<{ onSaved: () => void }> = ({ onSaved }) => {
   const t = useT();

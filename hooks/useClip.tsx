@@ -19,7 +19,7 @@ export const useClip = () => {
   const ref = useRef<HTMLVideoElement>(null);
   const [src, setSrc] = useState<string | null>(null);
   const srcRef = useRef<string | null>(null);
-  const pending = useRef<(() => void) | null>(null);
+  const pending = useRef<((failed?: boolean) => void) | null>(null);
   const raf = useRef(0);
   const stopAt = useRef<{ end: number; then?: (played: boolean) => void } | null>(null);
   const voice = useRef<HTMLAudioElement | null>(null); // a read-aloud word (utils/wordVoice.ts)
@@ -59,7 +59,8 @@ export const useClip = () => {
     to -= offset;
     stop();
     owner.start(who);
-    const go = () => {
+    const go = (failed = false) => {
+      if (failed) { stop(); then?.(false); return; }
       const v = ref.current;
       if (!v) return;
       const token = { end: to, then };
@@ -68,9 +69,10 @@ export const useClip = () => {
       v.currentTime = from;
       v.playbackRate = rate;
       // Blocked playback still moves on, so an auto-advance never hangs.
-      v.play().then(watch, () => { if (stopAt.current === token) { stop(); then?.(false); } });
+      v.play().then(() => { if (stopAt.current === token) watch(); }, () => { if (stopAt.current === token) { stop(); then?.(false); } });
     };
-    if (path === srcRef.current && ref.current && ref.current.readyState >= 1) go();
+    if (path === srcRef.current && ref.current?.error) go(true);
+    else if (path === srcRef.current && ref.current && ref.current.readyState >= 1) go();
     else { pending.current = go; srcRef.current = path; setSrc(path); }
   };
   // A read-aloud word: plays `url` when it comes, else (none / failed to play) `fallback`.
@@ -108,8 +110,13 @@ export const useClip = () => {
   useEffect(() => { alive.current = true; return () => { alive.current = false; stop(); }; }, []);
 
   const onLoadedMetadata = () => { const go = pending.current; pending.current = null; go?.(); };
+  const onClipError = () => {
+    if (pending.current) { pending.current(true); return; }
+    const token = stopAt.current;
+    if (token) { stop(); token.then?.(false); }
+  };
   const video = (className: string) => (
-    <video ref={ref} crossOrigin="anonymous" src={src ? videoSrcFromPath(src) : undefined} onLoadedMetadata={onLoadedMetadata} className={className} />
+    <video ref={ref} crossOrigin="anonymous" src={src ? videoSrcFromPath(src) : undefined} onError={onClipError} onLoadedMetadata={onLoadedMetadata} className={className} />
   );
-  return { play, playVoice, speakText, stop, hold, video, ref, owner };
+  return { play, playVoice, speakText, stop, hold, video, ref, owner, generation: () => asked.current };
 };

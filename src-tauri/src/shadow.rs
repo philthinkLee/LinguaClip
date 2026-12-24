@@ -209,6 +209,10 @@ fn build_http_client(base_url: Option<&str>) -> Result<reqwest::Client, String> 
   let mut builder = reqwest::Client::builder()
     .connect_timeout(Duration::from_secs(15))
     .timeout(Duration::from_secs(45));
+  #[cfg(not(target_os = "android"))]
+  if base_url.is_some() {
+    builder = builder.redirect(reqwest::redirect::Policy::none());
+  }
   if is_loopback {
     builder = builder.no_proxy();
   }
@@ -370,6 +374,8 @@ pub async fn shadow_transcribe(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("whisper-1");
+      #[cfg(not(target_os = "android"))]
+      crate::cloud_asr::Provider::compatible(raw_url, mdl)?;
       let client = build_http_client(Some(&url))?;
       let resp = run_with_cancel(
         &token,
