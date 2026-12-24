@@ -263,6 +263,7 @@ async function runAiRequestLoop(params: {
   let allowJson = !!params.initialAllowJson;
   let droppedJsonOnce = false;
   let allowThinking = true;
+  let omitTemperature = false;
   let sends = 0; // every request after the first (backoff retry or a resend without a field) rechecks the daily cap
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -272,6 +273,13 @@ async function runAiRequestLoop(params: {
     }
 
     const req = params.buildRequest(allowJson, allowThinking);
+    // A gateway alias may conceal a fixed-temperature model. Keep this retry
+    // local to the request, even when a second retry drops reasoning_effort.
+    if (omitTemperature) {
+      const body = JSON.parse(req.body);
+      delete body.temperature;
+      req.body = JSON.stringify(body);
+    }
     const controller = new AbortController();
     let timedOut = false;
     const onExternalAbort = () => controller.abort();
@@ -299,6 +307,13 @@ async function runAiRequestLoop(params: {
           params.makeError,
         )).trim().slice(0, 200);
         const detail = params.redactKey ? redactSecret(rawDetail, params.redactKey) : rawDetail;
+        if (res.status === 400 && !omitTemperature && /\btemperature\b/i.test(detail)
+            && /unsupported|not supported|does not support|only the default/i.test(detail)
+            && Object.hasOwn(JSON.parse(req.body), 'temperature')) {
+          omitTemperature = true;
+          attempt--;
+          continue;
+        }
         if (allowThinking && req.sentThinking && res.status === 400) {
           allowThinking = false;
           attempt--;
@@ -389,6 +404,7 @@ export async function chat(opts: ChatOptions): Promise<ChatResult> {
     retries: opts.retries,
     signal: opts.signal,
     makeError: chatErr,
+    redactKey: r.apiKey,
     buildRequest: (_json, allowThinking) => ({
       url,
       headers,

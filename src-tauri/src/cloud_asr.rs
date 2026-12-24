@@ -59,7 +59,7 @@ pub(crate) fn transcribe_in_pieces(
     // The card was deleted: send no more pieces (each one costs the user's quota).
     crate::import_queue::check()?;
     let audio = piece_audio(&mut file, data_at, from, to, stem, i)?;
-    resps.push(crate::cloud_pieces::until_cancelled(provider.send(&client, api_key, lang, audio))?);
+    resps.push(crate::cloud_pieces::until_cancelled(provider.send(&client, api_key, lang, audio, Some((to - from) as f64 / RATE as f64)))?);
     offsets.push(from * 1000 / RATE);
     on_pct(((i + 1) * 100 / pieces.len()) as u32);
   }
@@ -85,7 +85,7 @@ pub(crate) fn transcribe_range(
   let (from, to) = ((from_ms * RATE / 1000).min(samples), (to_ms * RATE / 1000).min(samples));
   let client = build_http_client(provider.endpoint())?;
   let audio = piece_audio(&mut file, data_at, from, to, stem, 0)?;
-  let resp = crate::cloud_pieces::until_cancelled(provider.send(&client, api_key, lang, audio))?;
+  let resp = crate::cloud_pieces::until_cancelled(provider.send(&client, api_key, lang, audio, Some((to - from) as f64 / RATE as f64)))?;
   let offset_ms = from * 1000 / RATE;
   let cues = resp
     .segments
@@ -102,8 +102,8 @@ pub(crate) fn transcribe_range(
 
 pub(crate) async fn probe(provider: Provider, key: &str, audio: (Vec<u8>, &str, &str)) -> Result<bool, String> {
   let client = build_http_client(provider.endpoint())?;
-  let resp = provider.send(&client, key, "auto", audio).await?;
-  if !resp.segments.iter().any(|s| s.end > s.start && !s.text.trim().is_empty()) {
+  let resp = provider.send(&client, key, "auto", audio, None).await?;
+  if !resp.segments.iter().any(|s| (provider.text_only() || s.end > s.start) && !s.text.trim().is_empty()) {
     return Err("cloud:empty".into());
   }
   Ok(resp.words.iter().any(|w| w.end > w.start && !w.word.trim().is_empty()))

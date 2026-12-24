@@ -497,4 +497,20 @@ const okJson = (body, status = 200, headers = {}) =>
   console.error = realErr;
 }
 
+// Both related words (0.3) and sense picking (0.7) share this path.
+for (const model of ['gpt-6.3-astra', 'proxy/gpt-6.3-astra', 'opaque-alias']) {
+  setCfg({ baseUrl: 'https://api.openai.com/v1', apiKey: 'test-only', model });
+  for (const temperature of [0.3, 0.7]) {
+    const attempts = [];
+    globalThis.fetch = async (_, init) => {
+      const body = JSON.parse(init.body);
+      attempts.push(body);
+      if ('temperature' in body) return okJson({error:{message:"Unsupported value: 'temperature' does not support this value. Only the default (1) is supported."}}, 400);
+      return okJson({choices: [{message: {content:'ok'}}]});
+    };
+    assert.equal((await chat({feature:'lookup', messages:[{role:'user',content:'minute'}],temperature})).content, 'ok');
+    assert.equal(attempts.length, model === 'opaque-alias' ? 2 : 1);
+    assert.equal('temperature' in attempts.at(-1), false);
+  }
+}
 console.log('test-ai-client: all passed');

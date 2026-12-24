@@ -34,4 +34,9 @@ setAi({ provider:'custom', baseUrl:'https://other.test/v1', apiKey:'other', prof
 assert.equal(m.engineArgs(linked).apiKey, profile.apiKey);
 setAi({ provider:'openai', baseUrl:profile.baseUrl, apiKey:'', profiles: { openai: profile } });
 assert.equal(m.engineArgs(linked).apiKey, null);
+for (const id of ['gpt-transcribe', 'gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'gpt-4o-mini-transcribe-2025-12-15', 'openai/gpt-transcribe']) {
+  assert.equal(m.textOnlyAsr(id), true);
+  assert.equal(m.engineArgs({...linked, customModel:id}).asrModel, id);
+}
+for (const id of ['gpt-4o-transcribe-diarize','whisper-1','custom']) assert.equal(m.textOnlyAsr(id), false);
 console.log('Desktop ASR routing and credentials passed');

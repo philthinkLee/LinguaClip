@@ -147,7 +147,7 @@ export const chatExtras = (baseUrl: string): Record<string, unknown> =>
   isAnthropic(baseUrl) ? { max_tokens: 8192 } : {};
 // OpenAI's reasoning models (o1 / o3 / o4-mini, gpt-5…) also refuse a custom temperature.
 export const sendsTemperature = (baseUrl: string, model = '') =>
-  !isAnthropic(baseUrl) && !/^(o\d|gpt-5)/i.test(model.replace(/^.*\//, ''));
+  !isAnthropic(baseUrl) && !/^(o\d|gpt-(?:[5-9]|[1-9]\d+))/i.test(model.trim().replace(/^.*\//, ''));
 
 export type AiRouter = Endpoint & { model: string; headers: Record<string, string>; extra: Record<string, unknown> };
 

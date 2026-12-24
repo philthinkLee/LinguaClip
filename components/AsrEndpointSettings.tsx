@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { AI_PRESETS, normalizeBaseUrl } from '../utils/aiConfig';
-import { asrProfile, cloudKeyMissing, engineArgs, type TranscribeConfig } from '../utils/transcribeConfig';
+import { textOnlyAsr, asrProfile, cloudKeyMissing, engineArgs, type TranscribeConfig } from '../utils/transcribeConfig';
 import { formatImportError } from '../utils/importError';
 import { useT } from '../utils/i18n';
 import { Btn, Field, inputCls } from './ui';
@@ -16,6 +16,7 @@ export function AsrEndpointSettings({ config, update }: {
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState('');
+  const estimated = textOnlyAsr(config.customModel);
   const missing = cloudKeyMissing(config);
   const linked = !!config.aiProfile;
   const address = normalizeBaseUrl(config.customUrl);
@@ -36,7 +37,7 @@ export function AsrEndpointSettings({ config, update }: {
         extension: file.name.split('.').pop()?.toLowerCase(),
         audio: Array.from(new Uint8Array(await file.arrayBuffer())),
       });
-      setResult(t(words ? 'transcribe.hasWords' : 'transcribe.hasLines'));
+      setResult(t(words ? 'transcribe.hasWords' : estimated ? 'transcribe.hasText' : 'transcribe.hasLines'));
     } catch (e) {
       setResult(formatImportError(String(e)));
     } finally { setBusy(false); }
@@ -61,7 +62,13 @@ export function AsrEndpointSettings({ config, update }: {
         <input className={inputCls} type="password" autoComplete="off" value={config.customKey}
           onChange={e => change({ customKey: e.target.value })} />
       </Field>}
-    <Field label={t('transcribe.asrModel')} hint={t('transcribe.asrHint')}>
+    <div className="flex flex-wrap gap-1.5">
+      {['gpt-transcribe', 'gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'gpt-4o-transcribe-diarize', 'whisper-1'].map(model =>
+        <button key={model} type="button" aria-pressed={model === config.customModel}
+          className="px-2 py-1 text-xs rounded border border-line hover:bg-accent-soft aria-pressed:text-accent aria-pressed:bg-accent-soft"
+          onClick={() => change({ customModel: model })}>{model}</button>)}
+    </div>
+    <Field label={t('transcribe.asrModel')} hint={t(estimated ? 'transcribe.estimated' : 'transcribe.asrHint')}>
       <input className={inputCls} value={config.customModel} placeholder="whisper-1"
         onChange={e => change({ customModel: e.target.value })} />
     </Field>

@@ -8,6 +8,13 @@ import { IS_WINDOWS } from './platform';
 // Cloud Bailian, or a custom OpenAI-compatible transcription endpoint.
 // Stored on this machine only, like the AI key.
 
+// Keep the text-only list in sync with the Rust file transcription adapter.
+export function textOnlyAsr(model: string): boolean {
+  const name = model.trim().split('/').pop() ?? '';
+  return !name.startsWith('gpt-4o-transcribe-diarize') &&
+    ['gpt-transcribe', 'gpt-4o-transcribe', 'gpt-4o-mini-transcribe'].some(prefix => name.startsWith(prefix));
+}
+
 export type TranscribeMode = 'local' | 'cloud' | 'bailian' | 'custom';
 export type LocalModel = 'standard' | 'light';
 // gpu: Windows only — run whisper on the graphics card (Vulkan) instead of the CPU;

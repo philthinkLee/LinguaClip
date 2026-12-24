@@ -36,12 +36,19 @@ impl Provider {
     }
   }
 
-  pub(super) async fn send(&self, client: &reqwest::Client, api_key: &str, lang: &str, audio: (Vec<u8>, &str, &str)) -> Result<Resp, String> {
+  pub(super) fn text_only(&self) -> bool {
+    matches!(self, Self::Compatible { model, .. } if crate::groq::text_only(model))
+  }
+
+  pub(super) async fn send(
+    &self, client: &reqwest::Client, api_key: &str, lang: &str,
+    audio: (Vec<u8>, &str, &str), duration: Option<f64>,
+  ) -> Result<Resp, String> {
     match self {
       Self::Groq => crate::groq::send(client, api_key, lang, audio).await,
       Self::Bailian => crate::bailian::send(client, api_key, lang, audio).await,
       Self::Compatible { url, model } => {
-        let resp = crate::groq::send_timed(client, url, model, api_key, lang, audio).await
+        let resp = crate::groq::send_timed(client, url, model, api_key, lang, audio, duration).await
           .map_err(|error| error.replace(api_key, "[redacted]"))?;
         // Text-only JSON deserializes with empty arrays. Never silently write
         // untimed subtitles; sentence-only timings still support basic playback.
@@ -60,6 +67,9 @@ impl Provider {
   // Elsewhere pieces go up as plain wav (32KB/s). Groq's free tier takes 25MB
   // an upload (11 minutes of wav); Bailian takes 1GB, so an hour is plenty.
   pub(super) fn piece_secs(&self) -> u64 {
+    // A text-only model cannot place lines within an hour-long answer. Reuse the
+    // quietest-cut planner (±3s) and real PCM offsets, never fake word timestamps.
+    if self.text_only() { return 15; }
     match self {
       Self::Groq | Self::Compatible { .. } if cfg!(target_os = "macos") => 60 * 60,
       Self::Groq | Self::Compatible { .. } => 11 * 60,

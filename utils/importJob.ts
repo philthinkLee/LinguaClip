@@ -1,4 +1,5 @@
 import { VideoRecord } from '../types';
+import { invalidateWordsCache } from './wordTimes';
 import { noteAppMade } from './keepAudioMadeRun';
 import { dialog } from '../components/Dialog';
 import {
@@ -294,7 +295,9 @@ async function applyProgress(payload: ImportProgressPayload): Promise<void> {
       ? { ...r, importJob: { ...r.importJob, stage: 'segment', percent: undefined } }
       : null);
     notify();
-    const recut = payload.words ? await resegment(payload.words) : null;
+    // A redo may replace word timing with text-only audio cuts (or the reverse).
+    invalidateWordsCache(rec.id);
+    const recut = payload.words?.length ? await resegment(payload.words) : null;
     // Re-transcribing a finished record: new subtitles replace the old ones, cards follow.
     if (rec.importJob.redo) {
       const redone = await finishRetranscribe(rec.id, recut ?? payload.subtitleText ?? '');

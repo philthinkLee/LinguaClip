@@ -13,7 +13,7 @@
 
 - 在 AI 设置配置查词模型。默认自动联想可能产生调用费用，可先关闭自动生成。查 brief 或 term，按 A 显示或收起联想，Shift + A 重新请求。上下键选关联词，R 听选中词。模型收到查询词及上下文句，结果仅供学习参考。
 - 在导入与转录中选「OpenAI / 兼容接口」。可使用单独凭据，也可关联已保存的 OpenAI 或自定义 AI 配置。转录模型单独指定，聊天模型不能直接替代语音模型。Lab 版 AI 和转录密钥通过 macOS 钥匙串保存，不随普通配置导出。
-- 用不超过 1 MiB、包含清晰人声的 WAV、MP3 或 M4A 做一次兼容测试。该操作会上传所选音频且可能计费。要求服务支持 /audio/transcriptions、verbose_json 和分段时间戳。仅有句级时间时词级定位为估算。确认后导入完整素材，不要同时指定已有字幕，否则将沿用现成字幕。
+- 用不超过 1 MiB、包含清晰人声的 WAV、MP3 或 M4A 做一次兼容测试。该操作会上传所选音频且可能计费。普通兼容模型需支持 /audio/transcriptions、verbose_json 和分段时间戳。gpt-transcribe、gpt-4o-transcribe 和 gpt-4o-mini-transcribe 只返回文本，按约 15 秒的音频切片估时，每小时约 240 次请求，注意费用和限流。gpt-4o-transcribe-diarize 使用分段时间戳。需要真实单词时间戳时选择支持该能力的模型，例如 whisper-1。确认后导入完整素材，不要同时指定已有字幕，否则将沿用现成字幕。
 - 原有移动 Web 用 npm run build:mobile 构建，部署仍需 Python 服务。桌面文件转录不经过 tx-cloud。未实现仅有纯文本的模型与本地强制对齐混合处理。
 
 ## 重建

@@ -54,8 +54,14 @@ export function LookupTools({ children, clip, word, context, lang, say, spot, bu
     };
     const timer = window.setTimeout(() => {
       setError('');
-      void run().catch(() => {
-        if (!signal.aborted) setError(zh ? '生成失败，请检查查词模型或重试。' : 'Could not generate suggestions. Check your model or retry.');
+      void run().catch(err => {
+        if (signal.aborted) return;
+        const status = err?.status;
+        setError(status === 401 || status === 403 ? (zh ? '请检查密钥和模型权限。' : 'Check credentials and model access.')
+          : status === 429 ? (zh ? '已达到调用限制，请稍后重试。' : 'Rate limit reached. Try later.')
+          : status ? (zh ? '模型请求失败' : 'Model request failed') + ' (HTTP ' + status + ')'
+          : err?.code === 'timeout' ? (zh ? '联想超时，请重试。' : 'Request timed out.')
+          : (zh ? '未获得可用的联想结果，请重试。' : 'No usable suggestions. Please retry.'));
       });
     }, refresh ? 0 : 400);
     return () => { window.clearTimeout(timer); controller.abort(); };
@@ -150,13 +156,14 @@ export function LookupTools({ children, clip, word, context, lang, say, spot, bu
         {running ? (zh ? '停止' : 'Stop') : (zh ? '原声' : 'Clip') + ' ×' + (p.repeats || 3)} {keyLabel('lookup.repeat')}
       </button>}
       <button type="button" className={button} disabled={busy} onClick={() => standard()}>{zh ? '标准音' : 'Standard'} {keyLabel('lookup.standard')}</button>
-      {english && <button type="button" className={button} aria-expanded={open} onClick={toggle}>{open ? '−' : '+'} {zh ? 'AI 联想' : 'Related'} {keyLabel('lookup.associate')}</button>}
     </div>
-    {children}
-    {english && open && <div ref={suggestions} className="rounded-lg border border-line p-2 mt-3 text-xs">
+    {english && <div className="flex justify-between items-center mb-2 text-xs">
+      <button type="button" className={button} aria-expanded={open} onClick={toggle}>{open ? '−' : '+'} {zh ? 'AI 联想' : 'Related'} {keyLabel('lookup.associate')}</button>
+      {open && <button type="button" className="text-accent shrink-0" onClick={reload}>{zh ? '刷新' : 'Retry'} {keyLabel('lookup.refresh')}</button>}
+    </div>}
+    {english && open && <div ref={suggestions} className="rounded-lg border border-line p-2 mb-3 text-xs max-h-48 overflow-y-auto">
       <div className="flex items-center justify-between gap-1">
         <span className="text-mute">{error || (result ? (zh ? '选词后按键发音' : 'Select and play') + ' ' + keyLabel('lookup.say') : (zh ? '正在联想…' : 'Finding related words…'))}</span>
-        <button type="button" className="text-accent shrink-0" onClick={reload}>{zh ? '刷新' : 'Retry'} {keyLabel('lookup.refresh')}</button>
       </div>
       {result && groups.map((group, i) => result[group].length > 0 && <div key={group}>
         <h5 className="font-semibold mt-2 mb-1">{titles[i]}</h5>
@@ -171,5 +178,6 @@ export function LookupTools({ children, clip, word, context, lang, say, spot, bu
         })}
       </div>)}
     </div>}
+    {children}
   </>;
 }
