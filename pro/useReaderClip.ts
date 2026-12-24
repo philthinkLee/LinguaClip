@@ -1,11 +1,14 @@
-// 阅读器右侧视频小窗控制：单句/续播/整段播放、尺寸档位、自动播词与跟随滚动协调。
+// 阅读器视频小窗控制：单句/续播/整段播放、自动播词与跟随滚动协调。
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Subtitle, VideoSection } from '../types';
 import { useClip } from '../hooks/useClip';
+import type { Source } from '../utils/clips';
 import { lineAt } from '../utils/srtParser';
 import { setReadPos } from '../utils/readLooked';
-import { formatTimeCode, getAudioPaddingConfig, getWatchPrefs, type ReaderSize, saveWatchPrefs } from '../utils/storage';
+import { formatTimeCode, getAudioPaddingConfig, getWatchPrefs, saveWatchPrefs } from '../utils/storage';
 import { useT } from '../utils/i18n';
+import type { KeepAudioRow } from '../utils/keepAudioPure';
+import { lineSourceOf, useKeptPaths } from '../hooks/useKeptReplay';
 
 // What the small player is doing: one line (heard, or seen), on from a line, or a section.
 export type ReaderClip = {
@@ -21,6 +24,7 @@ export type ReaderClip = {
 export interface UseReaderClipOptions {
   recordId: string;
   videoPath?: string;
+  kept?: KeepAudioRow; // original gone: single lines it covers play from the kept sound (docs/keep-audio.md §5); nothing else plays
   lines: Subtitle[];
   sections: VideoSection[];
   resumeAt: Subtitle | null;
@@ -29,13 +33,10 @@ export interface UseReaderClipOptions {
   kana: boolean;
 }
 
-// Video showing: the side column grows to the chosen share, always leaving the lines 600px.
-export const readerAsideWidth = (view: boolean | undefined, size: ReaderSize): string =>
-  !view || size === 's' ? '380px' : `max(380px, min(${size === 'l' ? 55 : 45}%, calc(100% - 600px)))`;
-
 export function useReaderClip({
   recordId,
   videoPath,
+  kept,
   lines,
   sections,
   resumeAt,
@@ -45,26 +46,29 @@ export function useReaderClip({
 }: UseReaderClipOptions) {
   const t = useT();
   const [autoClip, setAutoClip] = useState(() => getWatchPrefs().autoClip);
-  const [size, setSize] = useState(() => getWatchPrefs().readerSize);
   const scroller = useRef<HTMLDivElement>(null);
   const noteRef = useRef<HTMLDivElement>(null);
 
   // --- The small player ---
-  const { play, stop, video, ref: vref } = useClip();
+  const { play, stop, hold, video, ref: vref } = useClip();
+  const restart = useRef(false); // held before it ever started: the next play starts the clip over
   const [clip, setClip] = useState<ReaderClip | null>(null);
   const [paused, setPaused] = useState(false);
   const [now, setNow] = useState(0);
   const playRef = useRef(play);
   playRef.current = play;
-  const pathRef = useRef(videoPath);
-  pathRef.current = videoPath;
+  const keptPaths = useKeptPaths(kept);
+  const sourceRef = useRef((_c: ReaderClip): Source | null => null);
+  sourceRef.current = (c: ReaderClip) => (videoPath ? { path: videoPath, offset: 0 }
+    : kept && c.kind === 'line' && c.line ? lineSourceOf(undefined, kept, keptPaths)(c.line.startTime, c.line.endTime, c.line.text) : null);
 
   const run = useCallback((c: ReaderClip) => {
-    const path = pathRef.current;
-    if (!path) return;
+    const src = sourceRef.current(c);
+    if (!src) return;
     setClip(c);
     setPaused(false);
-    playRef.current({ path, offset: 0 }, c.from, c.to, () => setClip(k => (k === c ? { ...c, done: true } : k)));
+    restart.current = false;
+    playRef.current(src, c.from, c.to, () => setClip(k => (k === c ? { ...c, done: true } : k)));
   }, []);
   const lineClip = useCallback((line: Subtitle, view: boolean) => {
     const { startPadding, endPadding } = getAudioPaddingConfig();
@@ -81,8 +85,15 @@ export function useReaderClip({
   const togglePause = () => {
     const v = vref.current;
     if (!clip) return;
-    if (!v || clip.done) { run({ ...clip, done: false }); return; }
+    if (!v || clip.done || restart.current) { run({ ...clip, done: false }); return; }
     if (v.paused) { v.play().catch(() => {}); setPaused(false); } else { v.pause(); setPaused(true); }
+  };
+
+  // 「轮到你说」takes over: paused (and shown paused), a start still waiting for the load dropped; the
+  // reading place is left exactly as it is.
+  const holdForTurn = () => {
+    if (hold()) restart.current = true;
+    setPaused(true);
   };
 
   // Which line the player is on, for the highlight (and to keep it in view while playing on).
@@ -108,7 +119,7 @@ export function useReaderClip({
   // the lines above it taller.
   const ours = useRef(0); // when the page last scrolled itself: that is not where the reader is
   const settle = useRef(0); // a scroll of the reader's waiting to be kept
-  const moved = useRef(false); // reader scrolled, jumped, or followed playback past entry anchor
+  const moved = useRef(false); // reader scrolled, jumped, or followed playback past the line the page opened on (the anchor)
   const restored = useRef(!resumeAt); // nothing to go back to: every scroll counts from the start
   const savedPlace = useRef(startSec === undefined); // when entered via way switch, ensure entry place persists if leaving without scrolling
 
@@ -135,8 +146,15 @@ export function useReaderClip({
     const box = scroller.current;
     if (!box) return null;
     const top = box.getBoundingClientRect().top + (noteRef.current?.offsetHeight ?? 0) + 8;
-    const el = [...box.querySelectorAll<HTMLElement>('[data-line]')].find(e => e.getBoundingClientRect().bottom > top);
-    return el ? lines.find(l => String(l.id) === el.dataset.line) ?? null : null;
+    const els = [...box.querySelectorAll<HTMLElement>('[data-line]')];
+    const i = els.findIndex(e => e.getBoundingClientRect().bottom > top);
+    if (i < 0) return null;
+    // Lines run on in paragraphs: one that started above and only shows its tail on the top row, where the
+    // next one starts, is read — the next one is the place (and what scrolling back to it puts on top).
+    let el = els[i];
+    const rows = el.getClientRects(), next = els[i + 1]?.getClientRects()[0];
+    if (rows.length && next && rows[0].top < top - 8 && Math.abs(next.top - rows[rows.length - 1].top) < 4) el = els[i + 1];
+    return lines.find(l => String(l.id) === el.dataset.line) ?? null;
   };
   // The first line is the top: kept as 0, so no "picking up" note for it next time.
   const keepPlace = () => {
@@ -149,6 +167,7 @@ export function useReaderClip({
   const onScroll = () => {
     if (Date.now() - ours.current < 300) { ours.current = Date.now(); return; }
     if (!restored.current) return;
+    moved.current = true; // the reader's own scroll: the page is no longer on the line it opened on
     window.clearTimeout(settle.current);
     settle.current = window.setTimeout(() => { settle.current = 0; keepPlace(); }, 500);
   };
@@ -182,8 +201,10 @@ export function useReaderClip({
       setReadPos(recordId, resumeAt && resumeAt !== lines[0] ? resumeAt.startTime : 0);
     }
   };
+  // Until the reader moves the page, the place is the line it opened on (resumed or switched to): several
+  // short lines can share its row, so the top line on screen may be an earlier one. A press is not a move.
   const leaveForWay = () => {
-    const anchored = startSec !== undefined && !moved.current && !settle.current;
+    const anchored = (startSec !== undefined || !!resumeAt) && !moved.current && !settle.current;
     flushPlace();
     closePlayer();
     return clip && !clip.done ? (clip.kind === 'line' ? clip.line!.startTime : now)
@@ -191,8 +212,6 @@ export function useReaderClip({
   };
 
   const setAutoClipPref = (on: boolean) => { setAutoClip(on); saveWatchPrefs({ autoClip: on }); };
-  const setSizePref = (s: ReaderSize) => { setSize(s); saveWatchPrefs({ readerSize: s }); };
-  const asideW = readerAsideWidth(clip?.view, size);
   const status = !clip ? '' : done ? t('reader.clipDone')
     : clip.kind === 'line' ? t('reader.clipLine', { time: formatTimeCode(clip.line!.startTime) })
     : clip.kind === 'from' ? t('reader.clipFrom', { time: formatTimeCode(now) })
@@ -200,8 +219,9 @@ export function useReaderClip({
 
   return {
     scroller, noteRef, video, clip, paused, done, playingId, status,
-    autoClip, setAutoClipPref, size, setSizePref, asideW,
-    lineClip, onListen, onView, playOn, playSection, closePlayer, togglePause,
+    autoClip, setAutoClipPref,
+    lineClip, onListen, onView, playOn, playSection, closePlayer, togglePause, holdForTurn,
     touched, onScroll, jumpTo, scrollToLine, scrollToSection, flushPlace, leaveForWay,
+    vref, // the small player (「轮到你说」counts what it actually played as seen)
   };
 }

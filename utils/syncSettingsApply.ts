@@ -27,9 +27,10 @@ export const SAFE_SYNC_SETTING_KEYS = [
   'linguaclip_speed_listen', 'linguaclip_podcast_subs',
 ] as const;
 
-// Device-specific fields kept local (never synced across Desktop ↔ Phone).
-const LOCAL_PRACTICE_FIELDS = new Set(['saveClips', 'clipKind', 'videoShare', 'homeLayout', 'custom', 'speakDrillBand', 'picturePrewarmVoice']);
-const LOCAL_WATCH_PREF_FIELDS = new Set(['pin', 'list', 'listPct', 'readerSize', 'chosen']);
+// Device-specific fields kept local (never synced across Desktop ↔ Phone). `homeLayout` is a retired home-style
+// choice older versions left in storage: nothing reads it, and it must never travel (docs/stats.md「数据」).
+const LOCAL_PRACTICE_FIELDS = new Set(['saveClips', 'clipKind', 'videoShare', 'homeLayout', 'custom', 'speakDrillBand', 'picturePrewarmVoice', 'myExpr', 'exprWrite', 'exprWriteMix']);
+const LOCAL_WATCH_PREF_FIELDS = new Set(['pin', 'list', 'listPct', 'readerSize', 'readerPip', 'chosen']);
 
 const BLOCKED_SETTING_KEYS = new Set<string>([
   LICENSE_KEY, 'linguaclip_anki_tpl', 'linguaclip_today', 'linguaclip_days', PENDING_KEY,

@@ -27,8 +27,8 @@ export const ReviewHeader: React.FC<{
       {!done && (
         <div className="flex items-center gap-2">
           {canRemove && (
-            <button type="button" onClick={e => { e.currentTarget.blur(); onRemove(); }} title={t('review.deleteTitle', { key: keyLabel('review.remove') })} aria-label={t('review.delete')}
-              className="press h-[42px] px-3.5 rounded-full bg-page border border-line text-ink flex items-center gap-1.5"><Trash2 size={15} /> {t('review.delete')}</button>
+            <button type="button" onClick={e => { e.currentTarget.blur(); onRemove(); }} title={t('review.takeOutTitle', { key: keyLabel('review.remove') })} aria-label={t('review.takeOut')}
+              className="press h-[42px] px-3.5 rounded-full bg-page border border-line text-ink flex items-center gap-1.5"><Trash2 size={15} /> {t('review.takeOut')}</button>
           )}
           <span className="h-[42px] px-4 rounded-full bg-page border border-line text-ink flex items-center tabular-nums">{t('session.progress', { current, total })}</span>
         </div>
@@ -41,7 +41,8 @@ export const ReviewProgress: React.FC<{
   idx: number;
   total: number;
   videoName?: string;
-}> = ({ idx, total, videoName }) => (
+  kindLabel?: string;
+}> = ({ idx, total, videoName, kindLabel }) => (
   <div className="px-6 lg:px-24 pt-6">
     {total <= 60 ? (
       <div className="flex gap-[5px]">
@@ -52,7 +53,13 @@ export const ReviewProgress: React.FC<{
     ) : (
       <div className="h-1 rounded-full bg-line"><div className="h-full rounded-full bg-ink" style={{ width: `${(idx / total) * 100}%` }} /></div>
     )}
-    {videoName !== undefined && <p className="mt-1.5 text-xs text-mute truncate">{videoName}</p>}
+    {(kindLabel || videoName !== undefined) && (
+      <p className="mt-1.5 text-xs text-mute truncate">
+        {kindLabel && <span className="font-medium text-ink">{kindLabel}</span>}
+        {kindLabel && videoName ? ' · ' : ''}
+        {videoName}
+      </p>
+    )}
   </div>
 );
 
@@ -218,13 +225,13 @@ export const ReviewFooter: React.FC<{
 };
 
 export const ReviewUndoToast: React.FC<{
-  deleted: boolean;
+  text: string;
   onUndo: () => void;
-}> = ({ deleted, onUndo }) => {
+}> = ({ text, onUndo }) => {
   const t = useT();
   return (
-    <div className="fixed left-1/2 -translate-x-1/2 top-3 z-[60] h-10 pl-4 pr-1.5 rounded-full bg-ink text-inverse text-sm flex items-center gap-2 shadow-card fade-in">
-      {t(deleted ? 'review.deletedToast' : 'review.masteredToast')}
+    <div role="status" className="fixed left-1/2 -translate-x-1/2 top-3 z-[60] h-10 pl-4 pr-1.5 rounded-full bg-ink text-inverse text-sm flex items-center gap-2 shadow-card fade-in">
+      {text}
       <button type="button" onClick={e => { e.currentTarget.blur(); onUndo(); }} className="press h-7 px-3 rounded-full bg-inverse/15 font-medium">{t('review.undo')}</button>
     </div>
   );

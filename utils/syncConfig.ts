@@ -5,6 +5,7 @@
  * Pure localStorage / string logic — zero @tauri-apps/* imports, ES2020-compatible.
  */
 import type { RemoteAudioOffer, SyncAudioOffer } from './syncTypes';
+import { KEEP_AUDIO_TO_PHONE_READY } from './keepToPhoneGate';
 
 export const SYNC_DEVICE_KEY = 'linguaclip_sync_device';
 export const SYNC_AUTH_KEY = 'linguaclip_sync_auth';
@@ -32,12 +33,13 @@ export interface WebDavConfig {
   autoSyncAudio?: boolean;
   wifiOnlyAudio?: boolean;
   pictureToPhone?: boolean;
+  keepAudioToPhone?: boolean; // 把保留的原声发到手机 / 手机接收（docs/keep-audio.md §8），默认关
 }
 
 export type PairConfig = Pick<
   WebDavConfig,
   'preset' | 'url' | 'username' | 'password' | 'rootDir' | 'syncClips' | 'wifiOnlyClips' | 'wifiOnlyAudio'
->;
+> & { keepAudioToPhone?: boolean };
 
 export interface SyncState {
   initialized: boolean;
@@ -236,6 +238,7 @@ export function getSyncConfig(storage: StorageLike | null = defaultStorage()): W
       autoSyncAudio: asBool(p.autoSyncAudio, false),
       wifiOnlyAudio: asBool(p.wifiOnlyAudio, true),
       ...(typeof p.pictureToPhone === 'boolean' ? { pictureToPhone: p.pictureToPhone } : {}),
+      ...(typeof p.keepAudioToPhone === 'boolean' ? { keepAudioToPhone: p.keepAudioToPhone } : {}),
     };
   } catch {
     return { ...DEFAULT_CONFIG };
@@ -426,6 +429,7 @@ export function pairPayload(cfg: PairConfig): Record<string, unknown> {
     c: cfg.syncClips ? 1 : 0,
     f: cfg.wifiOnlyClips ? 1 : 0,
     ...(cfg.wifiOnlyAudio !== undefined ? { a: cfg.wifiOnlyAudio ? 1 : 0 } : {}),
+    ...(KEEP_AUDIO_TO_PHONE_READY && cfg.keepAudioToPhone ? { o: 1 } : {}), // 只在开着时带（旧手机忽略未知键）；总闸关着不带
   };
 }
 
@@ -470,5 +474,6 @@ export function decodePairCode(raw: string): PairConfig | null {
   const wifiOnlyClips = rawWifi === undefined ? false : rawWifi === 1 || rawWifi === true;
   const wifiOnlyAudio = rawWifiAudio === undefined ? true : rawWifiAudio === 1 || rawWifiAudio === true;
 
-  return { preset, url, username, password, rootDir, syncClips, wifiOnlyClips, wifiOnlyAudio };
+  const keep = KEEP_AUDIO_TO_PHONE_READY && (o.o === 1 || o.o === true) ? { keepAudioToPhone: true } : {}; // 总闸关着不认
+  return { preset, url, username, password, rootDir, syncClips, wifiOnlyClips, wifiOnlyAudio, ...keep };
 }

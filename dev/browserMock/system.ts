@@ -18,6 +18,7 @@ import {
   saveObj,
 } from './helpers';
 import { mock } from './state';
+import { keptAudioMockExists } from './keepAudio';
 
 export async function handleSystem(cmd: string, args: Args): Promise<unknown> {
   switch (cmd) {
@@ -61,6 +62,9 @@ export async function handleSystem(cmd: string, args: Args): Promise<unknown> {
       return pick;
     }
     case 'plugin:fs|exists': {
+      if (mock.gone.includes(args.path)) return false;
+      const kept = keptAudioMockExists(String(args.path));
+      if (kept !== null) return kept;
       if (cache.has(args.path)) return true;
       const clipPrefix = `${OWN}/clips/`;
       if (typeof args.path === 'string' && args.path.startsWith(clipPrefix) && args.path.slice(clipPrefix.length) in loadObj(SYNC_CLIPS_KEY)) return true;
@@ -104,6 +108,9 @@ export async function handleSystem(cmd: string, args: Args): Promise<unknown> {
     case 'write_cache':
       cache.set(`${DEV_HOME}/Movies/LinguaClip/${args.id}.${args.kind}.json`, args.text);
       return null;
+    case 'remove_cache':
+      cache.delete(`${DEV_HOME}/Movies/LinguaClip/${args.id}.${args.kind}.json`);
+      return null;
     case 'plugin:opener|open_url':
       window.open(args.url, '_blank');
       return null;
@@ -146,6 +153,15 @@ export async function handleSystem(cmd: string, args: Args): Promise<unknown> {
     case 'open_youtube_window':
       mock.youtubeWindow = args;
       return null;
+    // A playlist's videos (docs/youtube.md「播放清单」): the parts must be "downloaded"; `playlistFail`
+    // makes every read fail with that text; the videos come from a real list, renamed to the asked id.
+    case 'youtube_playlist': {
+      if (!mock.youtubeTool) throw 'missing:yt-dlp';
+      if (mock.playlistFail) throw mock.playlistFail;
+      const list = new URL(String(args.url)).searchParams.get('list') ?? '';
+      const info = await (await fetch('/dev/fixtures/youtube-playlist.json')).json();
+      return { ...info, id: list, title: list === info.id ? info.title : `${info.title} (${list})` };
+    }
     case 'youtube_pick_done':
       mock.youtubePicksDone.push(args);
       return null;

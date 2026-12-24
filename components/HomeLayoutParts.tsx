@@ -1,12 +1,13 @@
-// 首页三种新样式（分组列表 / 双栏画廊 / 左右工作台）共用的条目适配与进度、按钮原语。
+// 「一键续学」首页与「全部素材」共用的条目适配（视频 / 播客 / 文章 / 图片 / 电子书 → 统一的标题、进度、封面、按钮）与进度、按钮原语。
 import React from 'react';
 import { Play } from 'lucide-react';
 import type { VideoRecord } from '../types';
 import type { BookGroup } from '../utils/bookChapters';
 import { isAudioRecord } from '../utils/desktop';
-import { useT, type DictKey } from '../utils/i18n';
-import { continueModeLabel, type ShelfPos } from '../utils/lastWayCard';
-import { isImage, mediaKindOf } from '../utils/mediaKind';
+import { useT } from '../utils/i18n';
+import { continueModeLabel } from '../utils/lastWayCard';
+import { isImage, isTextOnly, mediaKindOf } from '../utils/mediaKind';
+import type { WatchInitialReplay } from '../utils/markReplayPure';
 import { podcastRate } from '@pro';
 import type { UnifiedShelfEntry } from './HomeShelfHelpers';
 import { BookCoverBox, BookMoreMenu } from './BookCard';
@@ -14,23 +15,20 @@ import { hasPictureJobFooter, isPictureGenActive, isPictureGenPending } from './
 import VideoCover from './VideoCover';
 
 export interface HomeLayoutProps {
-  filterSeg: React.ReactNode;
-  leadEntry: UnifiedShelfEntry | undefined;
-  shelfEntries: UnifiedShelfEntry[];
-  shelfHeading: DictKey;
-  onlyOneKey: DictKey;
   remembered: number;
   onOpenArchive: () => void;
-  shelfPosition: ReadonlyMap<string, ShelfPos>;
   deletingId: string | null;
   where: (v: VideoRecord) => { text: string; pct: number };
   finished: (v: VideoRecord) => boolean;
+  watched?: (id: string) => boolean;
   cardMode: (v: VideoRecord) => string;
   prepLine: (v: VideoRecord) => React.ReactNode;
   more: (v: VideoRecord, size?: 'sm' | 'lg') => React.ReactNode;
   jobLabel: (job: NonNullable<VideoRecord['importJob']>) => string;
   jobStatus: (v: VideoRecord) => React.ReactNode;
   onResume: (v: VideoRecord) => void;
+  onReplayMarks?: (v: VideoRecord, initial: WatchInitialReplay) => void;
+  unvisitedMarks?: Record<string, number>;
   onOpenChapter: (chapter: VideoRecord) => void;
   onOpenToc: (group: BookGroup) => void;
   onDeleteBook: (group: BookGroup) => void;
@@ -49,10 +47,11 @@ export interface ResolvedEntry {
   renderCover: (className: string, overlay?: React.ReactNode) => React.ReactNode;
   openLabel: string;
   onOpen: () => void;
+  unvisitedMarks?: number;
+  onReplayMarks?: () => void;
   tocAction?: { label: string; onClick: () => void };
   more: React.ReactNode;
   errorFooter?: React.ReactNode;
-  leadPos?: ShelfPos;
 }
 
 export const clampPct = (pct: number) => Math.min(100, Math.max(0, Math.round(pct)));
@@ -68,27 +67,6 @@ export const ProgressTrack: React.FC<{
   return (
     <span className={`block rounded-full overflow-hidden ${track} ${className}`}>
       <span className={`block h-full rounded-full ${fill}`} style={tone === 'error' ? undefined : { width: `${safe}%` }} />
-    </span>
-  );
-};
-
-export const LeadTicks: React.FC<{
-  pos?: ShelfPos;
-  pct: number;
-  stretch?: boolean; // V3 vertical card fills full width; V1/V2 horizontal uses compact ticks
-}> = ({ pos, pct, stretch = false }) => {
-  const maxLines = stretch ? 20 : 12;
-  if (!pos || pos.customSec !== undefined || pos.listen || pos.lines <= 0 || pos.lines > maxLines) {
-    return <ProgressTrack pct={pct} className={stretch ? 'w-full h-[3.5px]' : 'w-[108px] h-[3.5px] shrink-0'} />;
-  }
-  return (
-    <span className={stretch ? 'flex w-full gap-1' : 'inline-flex items-center gap-[3px] shrink-0'} aria-hidden="true">
-      {Array.from({ length: pos.lines }, (_, i) => (
-        <span
-          key={i}
-          className={`${stretch ? 'flex-1' : 'w-[22px]'} h-[3.5px] rounded-full ${i < pos.line ? 'bg-ink' : i === pos.line ? 'bg-accent' : 'bg-line'}`}
-        />
-      ))}
     </span>
   );
 };
@@ -178,6 +156,7 @@ export const EntryShell: React.FC<{
   const w = job ? null : props.where(v);
   const go = continueModeLabel(v, props.cardMode(v), t);
   const label = lead ? (props.finished(v) ? t('home.finished') : go) : props.cardMode(v);
+  const pendingMarks = !job && !pic && !isTextOnly(v) ? (props.unvisitedMarks?.[v.id] ?? 0) : 0;
 
   return (
     <>
@@ -187,7 +166,7 @@ export const EntryShell: React.FC<{
         title: v.displayName,
         meta: importing
           ? props.jobLabel(job)
-          : importError || picGenErr
+          : importError || picGenErr || props.watched?.(v.id)
             ? null
             : pic
               ? <>{w?.text ? (lead && props.finished(v) ? `${w.text} · ${label}` : w.text) : label}{props.prepLine(v)}</>
@@ -211,9 +190,11 @@ export const EntryShell: React.FC<{
         ),
         openLabel: go,
         onOpen: () => props.onResume(v),
+        ...(pendingMarks > 0 && props.onReplayMarks
+          ? { unvisitedMarks: pendingMarks, onReplayMarks: () => props.onReplayMarks!(v, { mode: 'all' }) }
+          : {}),
         more: props.more(v, 'sm'),
         errorFooter: importError || picErr ? props.jobStatus(v) : undefined,
-        leadPos: lead && !job && !pic ? props.shelfPosition.get(v.id) : undefined,
       })}
     </>
   );

@@ -6,10 +6,11 @@ import { clipsInfo, revealInFolder } from '../utils/desktop';
 import { getClipProgress, retryClips, subscribeClips } from '../utils/clips';
 import { downloadConvertTool, loadConvertTool, useConvertTool } from '../utils/convertTool';
 import {
-  getAudioPaddingConfig, getMasteredBtn, getPracticeConfig, getWordFront, getWordVoice,
+  getAudioPaddingConfig, getExprWrite, setExprWrite, getExprWriteMix, setExprWriteMix, getMasteredBtn, getPracticeConfig, getWordFront, getWordVoice,
   saveAudioPaddingConfig, savePracticeConfig, setPracticeFlag,
 } from '../utils/storage';
 import { getAutoAddReview } from '../utils/autoAddReview';
+import { getMarkReview, refreshMarkReviewDefault, subscribeMarkReview } from '../utils/markReviewPref';
 import type { WordFront } from '../types';
 import ConvertToolRow from './ConvertToolRow';
 import SettingsFold from './SettingsFold';
@@ -142,7 +143,11 @@ const SettingsCards: React.FC<{
 }> = ({ onSaved, clipsVer, audioOpen, onAudioOpenChange, highlightId }) => {
   const t = useT();
   const [autoAdd, setAutoAdd] = useState(getAutoAddReview);
+  const markReview = useSyncExternalStore(subscribeMarkReview, getMarkReview);
+  useEffect(() => { void refreshMarkReviewDefault().catch(console.error); }, []);
   const [masteredBtn, setMasteredBtn] = useState(getMasteredBtn);
+  const [exprWrite, setExprWriteOn] = useState(getExprWrite);
+  const [exprWriteMix, setExprWriteMixOn] = useState(getExprWriteMix);
   const [audioPadding, setPadding] = useState(getAudioPaddingConfig);
   const setAudioPadding = (v: typeof audioPadding) => { setPadding(v); saveAudioPaddingConfig(v); onSaved(); };
 
@@ -164,6 +169,14 @@ const SettingsCards: React.FC<{
             onChange={v => { setAutoAdd(v); savePracticeConfig({ ...getPracticeConfig(), autoAddReview: v }); onSaved(); }}
           />
           <SettingSwitchRow
+            id="s-mark-review"
+            label={t('settingsCards.markReviewLabel')}
+            hint={t('settingsCards.markReviewHint')}
+            checked={markReview}
+            highlighted={highlightId === 's-mark-review'}
+            onChange={v => { savePracticeConfig({ ...getPracticeConfig(), markReview: v }); onSaved(); }}
+          />
+          <SettingSwitchRow
             id="s-mastered-btn"
             label={t('settingsCards.masteredLabel')}
             hint={t('settingsCards.masteredHint')}
@@ -171,6 +184,26 @@ const SettingsCards: React.FC<{
             highlighted={highlightId === 's-mastered-btn'}
             onChange={v => { setMasteredBtn(v); setPracticeFlag('masteredBtn', v); onSaved(); }}
           />
+          <SettingSwitchRow
+            id="s-expr-write"
+            label={t('ew.settingTitle')}
+            hint={t('ew.settingHint')}
+            checked={exprWrite}
+            highlighted={highlightId === 's-expr-write'}
+            onChange={v => { setExprWriteOn(v); setExprWrite(v); onSaved(); }}
+          />
+          {exprWrite && (
+            <div className="pl-5">
+              <SettingSwitchRow
+                id="s-expr-write-mix"
+                label={t('ew.mixTitle')}
+                hint={t('ew.mixHint')}
+                checked={exprWriteMix}
+                highlighted={highlightId === 's-expr-write-mix'}
+                onChange={v => { setExprWriteMixOn(v); setExprWriteMix(v); onSaved(); }}
+              />
+            </div>
+          )}
         </div>
       </SettingsCard>
 

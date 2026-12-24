@@ -1,5 +1,5 @@
-import { isSupportedVideoUrl, isYouTubeUrl, youtubeVideoIdFromUrl, YT_ID } from './videoUrl';
 import { VideoRecord } from '../types';
+import { noteAppMade } from './keepAudioMadeRun';
 import { dialog } from '../components/Dialog';
 import {
   cancelImportCommand, fileNameFromPath, importToolsCommand, isAudioPath, needsConvert, onImportProgress,
@@ -10,12 +10,14 @@ import { canYouTubeLogin, formatImportError, isCookieError } from './importError
 import { IS_WINDOWS } from './platform';
 import { loadImportLang, saveImportLang } from './importLangs';
 import { getYouTubeQuality } from './youtube';
+import { youtubeVideoIdFromUrl } from './ytUrl';
 import { getLibraryFilter, saveLibraryFilter } from './storage';
 import { getLang, t } from './i18n';
 import { getAIConfig } from './aiConfig';
 import { canCloze } from './aiDrills';
 import { prepareBreakdowns } from './breakdownPrep';
 import { keywordsOn, prepareKeywords } from './keywordPrep';
+import { phraseImportOn, preparePhrases } from './phrasePrep';
 import { linesOf, prepareCloze } from './clozePrep';
 import { jaCheckOn, prepareSegments } from './jaSegments';
 import { hasKana } from './japanese';
@@ -26,6 +28,7 @@ import { engineArgs, getTranscribeConfig } from './transcribeConfig';
 import * as VideoStorage from './videoStorage';
 import { getAllVideosFromDB } from './fileSystemAccess';
 import { maybeQueueAutoAudioSync } from './syncAudio';
+import { finishRetranscribe } from './retranscribe';
 
 type ImportProgressPayload = {
   id: string;
@@ -58,7 +61,34 @@ export type ImportQuality = (typeof IMPORT_QUALITIES)[number];
 
 export type QualitySizes = Record<ImportQuality, number | null>;
 
-export { isYouTubeUrl, isSupportedVideoUrl, youtubeVideoIdFromUrl } from './videoUrl';
+const YT_ID = /^[A-Za-z0-9_-]{11}$/;
+const matchesDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
+
+function httpHostOf(input: string): string | null {
+  try {
+    const u = new URL(input.trim());
+    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password) return null;
+    return u.hostname.toLowerCase().replace(/^www\./, '') || null;
+  } catch {
+    return null;
+  }
+}
+
+export function isYouTubeUrl(input: string): boolean {
+  const host = httpHostOf(input);
+  return !!host && (matchesDomain(host, 'youtube.com') || host === 'youtu.be');
+}
+
+// A YouTube URL must name a video: a list / channel URL would download all of it (docs/youtube.md「播放清单」).
+export function isSupportedVideoUrl(input: string): boolean {
+  const host = httpHostOf(input);
+  if (!host) return false;
+  if (matchesDomain(host, 'youtube.com') || host === 'youtu.be') return youtubeVideoIdFromUrl(input) !== null;
+  return matchesDomain(host, 'bilibili.com') || host === 'b23.tv'
+    || matchesDomain(host, 'ted.com') || matchesDomain(host, 'vimeo.com');
+}
+
+export { youtubeVideoIdFromUrl };
 
 export { canYouTubeLogin, formatImportError, isCookieError, type ImportTools };
 
@@ -265,6 +295,12 @@ async function applyProgress(payload: ImportProgressPayload): Promise<void> {
       : null);
     notify();
     const recut = payload.words ? await resegment(payload.words) : null;
+    // Re-transcribing a finished record: new subtitles replace the old ones, cards follow.
+    if (rec.importJob.redo) {
+      const redone = await finishRetranscribe(rec.id, recut ?? payload.subtitleText ?? '');
+      if (redone) startAutoPrep(redone);
+      return;
+    }
     // Their own .srt came with the record and stays as it is (cut in AddVideo already); a track
     // read out of the video gets its over-long lines cut here, when Settings says so.
     const own = rec.importJob.subs === 'own';
@@ -297,18 +333,9 @@ async function applyProgress(payload: ImportProgressPayload): Promise<void> {
       if (finished.importJob.error) notifyYouTubeError(rec.importJob.source, finished.importJob.error);
       return;
     }
-    const { subtitleText } = finished;
+    void noteAppMade(rec.importJob.source, videoPath, rec.id); // proof (with the file's identity) this machine made it (docs/keep-audio.md §6)
     if (rec.importJob.trashOriginal) await trashOriginal(rec.id, rec.importJob.source, videoPath);
-    // Opted-in AI prep starts in the background; the shelf shows its progress.
-    const ai = getAIConfig();
-    if (ai.autoBreakdown && canCloze()) prepareBreakdowns(rec.id, subtitleText, getLang()).catch(err => console.error(err));
-    if (keywordsOn() && canCloze()) prepareKeywords(rec.id, subtitleText).catch(err => console.error(err));
-    if (ai.autoCloze && canCloze()) prepareCloze(rec.id, linesOf(subtitleText)).catch(err => console.error(err));
-    // Japanese: the AI check of phrase splits (auto blanks above wait for it anyway).
-    else if (jaCheckOn() && hasKana(subtitleText)) {
-      prepareSegments(rec.id, linesOf(subtitleText)).catch(err => console.error(err));
-    }
-    if (!finished.podcast) maybeQueueAutoAudioSync(finished);
+    startAutoPrep(finished);
     return;
   }
 
@@ -332,6 +359,24 @@ async function applyProgress(payload: ImportProgressPayload): Promise<void> {
       ...(stage === 'convert' && payload.videoPath && { converted: payload.videoPath }),
     },
   } : null);
+}
+
+// Opted-in AI prep starts in the background once subtitles are in; the shelf shows its progress.
+function startAutoPrep(finished: VideoRecord): void {
+  const { id, subtitleText } = finished;
+  const ai = getAIConfig();
+  if (ai.autoBreakdown && canCloze()) prepareBreakdowns(id, subtitleText, getLang()).catch(err => console.error(err));
+  if (keywordsOn() && canCloze()) prepareKeywords(id, subtitleText).catch(err => console.error(err));
+  // Phrases only where this machine agreed to "after import" (docs/phrases.md); under the daily cap.
+  if (phraseImportOn() && canCloze() && !finished.generated && finished.mediaKind !== 'image' && subtitleText.trim()) {
+    preparePhrases(id, subtitleText, { background: true }).catch(err => console.error(err));
+  }
+  if (ai.autoCloze && canCloze()) prepareCloze(id, linesOf(subtitleText)).catch(err => console.error(err));
+  // Japanese: the AI check of phrase splits (auto blanks above wait for it anyway).
+  else if (jaCheckOn() && hasKana(subtitleText)) {
+    prepareSegments(id, linesOf(subtitleText)).catch(err => console.error(err));
+  }
+  if (!finished.podcast) maybeQueueAutoAudioSync(finished);
 }
 
 // Only once the whole import has succeeded, and never while any other record
@@ -362,24 +407,42 @@ function enqueueProgress(payload: ImportProgressPayload): void {
   if (payload.stage !== 'done') applyChain = run;
 }
 
+// Reuse an in-flight or failed YouTube import for the same video id so retries from
+// either window, re-clicking the pill or a playlist's 「导入」 never create a duplicate card.
+// One start per video at a time: the pill and a playlist's 「导入」 clicked together must not both
+// read "no card yet" and each make one.
+const ytStarting = new Map<string, Promise<boolean>>();
+function startOrReuseYouTube(ytId: string, url: string, lang: string, quality?: ImportQuality): Promise<boolean> {
+  const inflight = ytStarting.get(ytId);
+  if (inflight) return inflight;
+  const run = startOrReuseYouTubeNow(ytId, url, lang, quality).finally(() => ytStarting.delete(ytId));
+  ytStarting.set(ytId, run);
+  return run;
+}
+async function startOrReuseYouTubeNow(ytId: string, url: string, lang: string, quality?: ImportQuality): Promise<boolean> {
+  const records = await VideoStorage.getAllVideoRecords();
+  const matching = records
+    .filter(r => r.importJob && youtubeVideoIdFromUrl(r.importJob.source) === ytId)
+    .sort((a, b) => b.dateAdded - a.dateAdded);
+  const active = matching.find(r => r.importJob && r.importJob.error === undefined);
+  if (active) return true;
+  const failed = matching.find(r => r.importJob && r.importJob.error !== undefined);
+  if (failed) return retryImport(failed.id);
+  return startUrlImport(url, lang, quality ?? getYouTubeQuality());
+}
+
+// A playlist's 「导入」 (docs/youtube.md「播放清单」): same road as the pill's 「练这个视频」.
+// `quality`: this one import only (the split button's arrow); left out = the Settings default.
+export function startYouTubeVideo(ytId: string, lang: string, quality?: ImportQuality): Promise<boolean> {
+  if (!YT_ID.test(ytId)) return Promise.resolve(false);
+  return startOrReuseYouTube(ytId, `https://www.youtube.com/watch?v=${ytId}`, lang, quality);
+}
+
 // Also takes the YouTube window's picks: only this (main) window writes records.
 export async function startImportListener(): Promise<() => void> {
   const offProgress = await onImportProgress<ImportProgressPayload>(payload => {
     enqueueProgress(payload);
   });
-  // Reuse an in-flight or failed YouTube import for the same video id so retries from
-  // either window (or re-clicking the pill) never create a duplicate card.
-  const startOrReuseYouTube = async (ytId: string, url: string, lang: string): Promise<boolean> => {
-    const records = await VideoStorage.getAllVideoRecords();
-    const matching = records
-      .filter(r => r.importJob && youtubeVideoIdFromUrl(r.importJob.source) === ytId)
-      .sort((a, b) => b.dateAdded - a.dateAdded);
-    const active = matching.find(r => r.importJob && r.importJob.error === undefined);
-    if (active) return true;
-    const failed = matching.find(r => r.importJob && r.importJob.error !== undefined);
-    if (failed) return retryImport(failed.id);
-    return startUrlImport(url, lang, getYouTubeQuality());
-  };
   const offPick = await onYouTubePick(({ id, url, lang }) => {
     const done = (ok: boolean) => youtubePickDone(id, ok).catch(err => console.error(err));
     if (!isYouTubeUrl(url)) { done(false); return; }

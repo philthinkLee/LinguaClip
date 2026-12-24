@@ -11,10 +11,19 @@ import { enSettings } from './i18n/en/settings';
 import { enKeybindings } from './i18n/en/keybindings';
 import { enSyncBackup } from './i18n/en/syncBackup';
 import { enSpeak } from './i18n/en/speak';
+import { enTurn } from './i18n/en/turn';
+import { enExpr } from './i18n/en/expr';
+import { enExprWrite } from './i18n/en/exprWrite';
 import { enPicture } from './i18n/en/picture';
 import { enPictureSync } from './i18n/en/pictureSync';
 import { enMobileStudy } from './i18n/en/mobileStudy';
 import { enMobileSettings } from './i18n/en/mobileSettings';
+import { enListenReview } from './i18n/en/listenReview';
+import { enPlaylist } from './i18n/en/playlist';
+import { enHomeShelf } from './i18n/en/homeShelf';
+import { enKeepAudio } from './i18n/en/keepAudio';
+import { enKeepRelease } from './i18n/en/keepRelease';
+import { enKeepSync } from './i18n/en/keepSync';
 
 export const en = {
   ...enCore,
@@ -27,8 +36,17 @@ export const en = {
   ...enKeybindings,
   ...enSyncBackup,
   ...enSpeak,
+  ...enTurn,
+  ...enExpr,
+  ...enExprWrite,
   ...enPicture,
   ...enPictureSync,
   ...enMobileStudy,
   ...enMobileSettings,
+  ...enListenReview,
+  ...enPlaylist,
+  ...enHomeShelf,
+  ...enKeepAudio,
+  ...enKeepRelease,
+  ...enKeepSync,
 } as const;

@@ -11,6 +11,7 @@ import { Btn, Field, Seg, Stamp, inputCls } from './ui';
 import SettingsFold from './SettingsFold';
 import { highlightCls, SettingsCard, SettingsPageHeader } from './SettingsRows';
 import { AiAfterImportFold } from './SettingsAIImport';
+import { AiThinkingLevels } from './SettingsAIThinking';
 import SettingsPicture from './SettingsPicture';
 import { SyncPairModal } from './SyncPairModal';
 import { getSyncConfig } from '../utils/syncConfig';
@@ -79,7 +80,7 @@ export interface SettingsAIProps {
 
 // Settings → AI (docs/settings.md, docs/ai-providers.md):
 // Top optional banner (quiet "ready" bar once connected), Connection card (provider / URL / key / fast model),
-// folded Model tiers + usage + advanced (incl. segment model), and folded Auto-tidy after import (6 switches).
+// folded Model tiers + thinking levels + usage + advanced (incl. segment model), and folded Auto-tidy after import (6 switches).
 const SettingsAI: React.FC<SettingsAIProps> = ({
   config,
   onPatch,
@@ -180,7 +181,7 @@ const SettingsAI: React.FC<SettingsAIProps> = ({
       ...(cur.segmentModel?.trim() ? { tiers: m.tiers, segmentModel: '' } : {}),
     });
   };
-  const setFeatureModel = (feature: AiFeature, v: string) => patchWithPreset({ featureModels: { ...getAIConfig().featureModels, [feature]: v } });
+  const setFeatureModel = (feature: AiFeature | 'teacher', v: string) => patchWithPreset({ featureModels: { ...getAIConfig().featureModels, [feature]: v } });
 
   const advSummary = monthUsage.total > 0
     ? `${t('settings.fold.aiAdvSum')} · ${monthUsage.total.toLocaleString()} tokens`
@@ -330,6 +331,8 @@ const SettingsAI: React.FC<SettingsAIProps> = ({
             </div>
           </div>
 
+          <AiThinkingLevels config={config} onPatch={onPatch} highlighted={highlightId === 's-ai-thinking'} />
+
           <div id="s-ai-segment" className={`scroll-mt-10 ${highlightCls(highlightId === 's-ai-segment')}`}>
             <Field label={t('settingsAI.segmentModel')} hint={t('settingsAI.segmentModelHint')}>
               <ModelPicker
@@ -420,6 +423,11 @@ const SettingsAI: React.FC<SettingsAIProps> = ({
                   />
                 </label>
               ))}
+              <label className="block" id="s-ai-teacher">
+                <span className="block text-xs text-mute mb-1">{t('ew.teacherModel')}</span>
+                <ModelPicker value={config.featureModels?.teacher ?? ''} onChange={(v) => setFeatureModel('teacher', v)}
+                  models={models} manual={manualModel} emptyLabel={t('settingsAI.followTier')} />
+              </label>
             </div>
           </div>
 

@@ -229,7 +229,7 @@ pub(crate) fn validate_rel_path(rel_path: &str) -> Result<(), String> {
     Some(("caches", rest)) => rest
       .strip_suffix(".json.gz")
       .and_then(|s| s.split_once('.'))
-      .is_some_and(|(id, kind)| valid_id(id) && valid_kind(kind) && kind != "words" && kind != "topics"),
+      .is_some_and(|(id, kind)| valid_id(id) && valid_kind(kind) && kind != "words" && kind != "topics" && kind != "phrasework"),
     Some(("clip-packs", rest)) => rest.strip_suffix(".zip").is_some_and(|name| {
       !name.is_empty()
         && name.len() <= 196
@@ -247,6 +247,12 @@ pub(crate) fn validate_rel_path(rel_path: &str) -> Result<(), String> {
     Some(("pictures", rest)) => {
       rest.strip_suffix(".json.gz").is_some_and(valid_id)
         || rest.split_once('/').is_some_and(|(dev, img)| valid_id(dev) && valid_picture_name(img))
+    }
+    // Kept original sound to the phone (docs/keep-audio.md §8): manifest, phone ops, immutable segments.
+    Some(("keep", rest)) => {
+      rest.strip_suffix(".ops.json.gz").is_some_and(valid_id)
+        || rest.strip_suffix(".json.gz").is_some_and(valid_id)
+        || rest.split_once('/').is_some_and(|(dev, f)| valid_id(dev) && crate::keep_audio::name_ok(f, "m4a"))
     }
     _ => false,
   };
@@ -347,8 +353,11 @@ pub async fn sync_webdav_test(config: WebDavConfig) -> Result<WebDavTestResult, 
   Ok(WebDavTestResult { ok: true, remote_root: ep.remote_root_url(), existing_devices })
 }
 
-fn valid_list_subpath(subpath: &str) -> bool {
-  SYNC_SUBDIRS.contains(&subpath) || subpath.strip_prefix("pictures/").is_some_and(valid_id)
+pub(crate) fn valid_list_subpath(subpath: &str) -> bool {
+  SYNC_SUBDIRS.contains(&subpath)
+    || subpath.strip_prefix("pictures/").is_some_and(valid_id)
+    || subpath == "keep"
+    || subpath.strip_prefix("keep/").is_some_and(valid_id)
 }
 
 #[tauri::command]
@@ -399,6 +408,8 @@ pub async fn sync_webdav_put_gz(config: WebDavConfig, rel_path: String, content:
     Some("vocab")
   } else if rel_path.starts_with("pictures/") {
     Some("pictures")
+  } else if rel_path.starts_with("keep/") {
+    Some("keep")
   } else {
     None
   };

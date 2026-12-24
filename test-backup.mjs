@@ -13,7 +13,7 @@ import { join } from 'node:path';
 const out = join(tmpdir(), `backup-${process.pid}.mjs`);
 // review.ts too, so the cards checked here are the shape the app really writes (newCard).
 await build({
-  stdin: { contents: "export * from './utils/backup'; export { newCard, schedule } from './utils/review'; export { mergeSettings } from './utils/syncRekey';", resolveDir: '.', loader: 'ts' },
+  stdin: { contents: "export * from './utils/backup'; export { newCard, schedule } from './utils/review'; export { mergeSettings } from './utils/syncRekey'; export { exprCount, EXPR_ROWS } from './utils/speakDrill/exprModel';", resolveDir: '.', loader: 'ts' },
   bundle: true, format: 'esm', outfile: out, logLevel: 'error',
 });
 const B = await import(out);
@@ -313,6 +313,37 @@ assert.deepEqual(B.clipFiles([card(), card({ clip: { kind: 'audio', file: 'b.m4a
   assert.equal(check(b), null, 'backup containing speaking_* meta rows passes checkBackup');
 }
 
+// --- 「我的表达」 rows (speaking_expr*): ride in the full backup, are checked, count as user assets ---
+{
+  const src = { videoId: 'v1', srt: 'h1', line: 0, at: 0, len: 2, start: 1, end: 2, text: 'Hi', addedAt: 5 };
+  const expr = { id: 'e1', key: 'en|hi|hello', lang: 'en', base: 'hi', text: 'Hi', meaning: 'hello', sources: [src], addedAt: 5, sched: { stage: 0, dueAt: 9 } };
+  const exprRow = { id: 'speaking_expr', v: 1, items: { e1: expr } };
+  const logRow = { id: 'speaking_expr_log', v: 1, items: { e1: { entries: [{ r: 'r1', a: 'a1', l: 'e1', at: 6, way: 'voice', hint: 0, saw: false, trans: false, use: 'used', by: 'me', again: false, alone: true, topic: { videoId: 'v1', line: 0 } }], alone: 1 } } };
+  const seenRow = { id: 'speaking_expr_seen', v: 1, items: { v1: { srt: 'h1', media: 'm1', at: 6, sound: [[0, 2, 6]] } } };
+  assert.equal(B.isEmpty({ videos: [], cards: [], reviewMeta: [exprRow] }), false, 'a library with only expressions is not empty');
+  assert.equal(B.isEmpty({ videos: [], cards: [], reviewMeta: [seenRow] }), false, 'expression exposure alone also counts');
+  const b = make();
+  b.data.reviewMeta.push(exprRow, logRow, seenRow);
+  assert.equal(check(b), null, 'a backup with all three expression rows passes');
+  assert.equal(check(make()), null, 'an old backup without the rows passes');
+  assert.equal(B.exprCount(make().data.reviewMeta), 0, 'old backup counts 0 expressions');
+  assert.equal(B.exprCount(b.data.reviewMeta), 1, 'counts the expressions');
+  const broken = (row, tag) => {
+    const x = make(); x.data.reviewMeta.push(row);
+    assert.ok(check(x), `broken ${tag} is rejected`);
+  };
+  broken({ id: 'speaking_expr', v: 1, items: { e1: { ...expr, sources: 'x' } } }, 'sources');
+  broken({ id: 'speaking_expr', v: 1, items: { e2: expr } }, 'id mismatch');
+  broken({ id: 'speaking_expr', v: 1, items: [] }, 'items array');
+  broken({ id: 'speaking_expr_log', v: 1, items: { e1: { entries: Array(11).fill(logRow.items.e1.entries[0]) } } }, 'log over cap');
+  broken({ id: 'speaking_expr_seen', v: 1, items: { v1: { srt: 'h1', media: 'm1', at: 1, sound: [[2, 1, 1]] } } }, 'empty span');
+  broken({ id: 'speaking_expr', v: 'x', items: {} }, 'version');
+  assert.equal(B.exprCount([{ id: 'speaking_expr', v: 1, items: { e2: expr } }]), null, 'an unreadable row counts as unknown, not 0');
+  const newer = make(); newer.data.reviewMeta.push({ id: 'speaking_expr', v: 9, items: 'whatever' });
+  assert.equal(check(newer), null, 'a row from a newer version passes (kept as is, never read as empty)');
+  assert.deepEqual([...B.EXPR_ROWS], ['speaking_expr', 'speaking_expr_log', 'speaking_expr_seen']);
+}
+
 // --- restore effective pictureToPhone preview and final override (#1) ---
 {
   const syncOn = JSON.stringify({ enabled: true, preset: 'jianguoyun', url: 'https://dav.jianguoyun.com/dav/', username: 'u', password: 'p', rootDir: 'LinguaClip', syncClips: true, wifiOnlyClips: false });
@@ -440,6 +471,29 @@ assert.deepEqual(B.clipFiles([card(), card({ clip: { kind: 'audio', file: 'b.m4a
     assert.ok(B.DEVICE_ONLY.includes(k), `${k} belongs to DEVICE_ONLY`);
     assert.equal(B.inBackup(k), true, `${k} still goes into same-platform backups`);
   }
+}
+
+// --- Watch marks (watch_marks:*) & markReview default keys (docs/relisten.md「数据」) ---
+{
+  const m1 = { id: '1.00', start: 1, end: 2, text: 'Hi', session: 100, createdAt: 100, updatedAt: 100 };
+  const row = { id: 'watch_marks:v1', v: 1, srt: 'h1', items: { '1.00': m1 } };
+  assert.equal(B.isEmpty({ videos: [], cards: [], reviewMeta: [row] }), false, 'only watch_marks:* is not empty');
+  for (const [tag, r] of [
+    ['valid', row],
+    ['single bad item allowed', { id: 'watch_marks:v1', v: 1, srt: 'h1', items: { '1.00': m1, '9.00': { broken: true } } }],
+    ['newer v>1 allowed', { id: 'watch_marks:v1', v: 2, items: 'future-shape' }],
+  ]) { const b = make(); b.data.reviewMeta.push(r); assert.equal(check(b), null, `watch_marks pass: ${tag}`); }
+  for (const [tag, r] of [
+    ['v str', { id: 'watch_marks:v1', v: 'x', items: {} }], ['v<1', { id: 'watch_marks:v1', v: 0, items: {} }],
+    ['items arr', { id: 'watch_marks:v1', v: 1, items: [] }], ['items str', { id: 'watch_marks:v1', v: 1, items: 'oops' }],
+    ['empty vid', { id: 'watch_marks:', v: 1, items: {} }],
+  ]) { const b = make(); b.data.reviewMeta.push(r); assert.ok(check(b), `watch_marks bad skeleton rejected: ${tag}`); }
+  for (const k of ['linguaclip_mark_review_since', 'linguaclip_mark_review_default']) {
+    assert.equal(B.inBackup(k), true, `${k} enters backups`);
+    assert.equal(k in B.mergeSettings([{ devId: 'a', settings: { [k]: { value: '1', at: 1, by: 'a' } } }]), false, `${k} never syncs`);
+  }
+  const p = B.planLocalStorage({ linguaclip_mark_review_since: '200', linguaclip_mark_review_default: '0' }, { linguaclip_lang: 'zh' });
+  assert.ok(p.remove.includes('linguaclip_mark_review_since') && p.remove.includes('linguaclip_mark_review_default'), 'old backup removes both keys');
 }
 
 console.log('test-backup: all passed');

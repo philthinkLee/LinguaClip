@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Subtitle, PracticeMode, LearningMode, BlurPlaybackMode } from '../types';
 import { playSpan } from '../utils/wordTimes';
+import { lineChangeSeek, lineFrom } from '../utils/lineLead';
 import { loopMore, pageLoopHeld, LOOP_GAP_MS } from '../utils/loop';
 import { useSpeed } from '../utils/speedPref';
 import { getSlowReplay } from '../utils/storage';
@@ -43,6 +44,8 @@ export interface UseVideoPlayerReturn {
   togglePlay: () => void;
   handleProgressSeek: (e: React.ChangeEvent<HTMLInputElement>, sections: any[], currentSectionIndex: number, onSectionChange: (index: number, subIndex: number) => void) => void;
   handleReplayCurrent: (autoAdvanceAfter?: boolean, fromRatio?: number, toRatio?: number, fromLoop?: boolean) => void;
+  playRange: (from: number, to: number) => boolean;
+  stopRange: () => void;
 }
 
 export function useVideoPlayer(params: UseVideoPlayerParams): UseVideoPlayerReturn {
@@ -81,6 +84,7 @@ export function useVideoPlayer(params: UseVideoPlayerParams): UseVideoPlayerRetu
   const flowRef = useRef(false); // the last line was only watched: play straight on into this one
   // "Play just this word": pause here, not at the line's end. Any pause, seek or new line drops it.
   const stopAtRef = useRef<number | null>(null);
+  const draggedRef = useRef<number | null>(null); // where the last progress-bar drag landed: a line change from it plays from there
   useEffect(() => { if (!isPlaying) stopAtRef.current = null; }, [isPlaying]);
 
   // Temporary 0.75x slow-down on repeated manual replays of the line (docs/watch.md「重听自动放慢」).
@@ -250,6 +254,7 @@ export function useVideoPlayer(params: UseVideoPlayerParams): UseVideoPlayerRetu
   // Seek + autoplay when the line changes. Deliberately not keyed on isPlaying:
   // otherwise the end-of-line pause flips isPlaying and this would restart the video.
   const isPlayingRef = useRef(isPlaying);
+  const lastLineRef = useRef<{ index: number; subs: Subtitle[] | null }>({ index: -1, subs: null });
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
 
   useEffect(() => {
@@ -262,11 +267,19 @@ export function useVideoPlayer(params: UseVideoPlayerParams): UseVideoPlayerRetu
     flowRef.current = false;
     stopAtRef.current = null;
 
-    const tolerance = 0.5;
-    const early = video.currentTime < currentSub.startTime - tolerance;
-    const shouldForceSeek = !((isBlurContinuous || flowing) && playing) || (jumpGaps && early);
-    if (shouldForceSeek && (early || video.currentTime > currentSub.endTime)) {
-      video.currentTime = currentSub.startTime;
+    const lineChanged = lastLineRef.current.index !== currentSubtitleIndex || lastLineRef.current.subs !== subtitles;
+    lastLineRef.current = { index: currentSubtitleIndex, subs: subtitles };
+    const dragged = draggedRef.current !== null && Math.abs(video.currentTime - draggedRef.current) < 0.05;
+    draggedRef.current = null;
+
+    const early = video.currentTime < currentSub.startTime - 0.5;
+    if (!((isBlurContinuous || flowing) && playing)) {
+      // A line started on purpose (next / previous / continue / timeline / saved line / new section) plays
+      // from a little before its start (utils/lineLead.ts); the same line again (a way switch) or a drag stays put.
+      const to = lineChangeSeek(video.currentTime, currentSub.startTime, currentSub.endTime, lineChanged && !dragged);
+      if (to !== null) video.currentTime = to;
+    } else if (jumpGaps && early) {
+      video.currentTime = currentSub.startTime; // playing straight on: no rewind, just skip the gap
     }
 
     if (playing) return;
@@ -294,7 +307,9 @@ export function useVideoPlayer(params: UseVideoPlayerParams): UseVideoPlayerRetu
       } else {
         clearTempSlow();
       }
-      const [from, to] = playSpan(sub.startTime, sub.endTime, fromRatio, toRatio);
+      const [from, to] = fromRatio === 0 && toRatio === undefined
+        ? [lineFrom(sub.startTime), sub.endTime] // the whole line: from a little early (utils/lineLead.ts)
+        : playSpan(sub.startTime, sub.endTime, fromRatio, toRatio);
       videoRef.current.currentTime = from;
       stopAtRef.current = toRatio === undefined ? null : to;
       setIsPlaying(true);
@@ -303,6 +318,31 @@ export function useVideoPlayer(params: UseVideoPlayerParams): UseVideoPlayerRetu
     }
   }, [subtitles, currentSubtitleIndex, videoRef, onShouldAutoAdvanceChange, playbackSpeed, clearTempSlow]);
   playLineRef.current = () => handleReplayCurrent(false, 0, undefined, true);
+
+  // 拆开教我原声块（docs/breakdown.md「每块用影片原声」）：原样放 [from, to] 秒，不加留白；false = 视频不可用。
+  // stopRange 只停自己放出去、还在响的那段（别的播放不碰）。
+  const rangeEndRef = useRef<number | null>(null);
+  const playRange = useCallback((from: number, to: number): boolean => {
+    const v = videoRef.current;
+    if (!v || v.error || !(to > from)) return false;
+    clearLoop();
+    clearTempSlow();
+    v.currentTime = Math.max(0, from);
+    stopAtRef.current = to;
+    rangeEndRef.current = to;
+    setIsPlaying(true);
+    v.play().catch(() => setIsPlaying(false));
+    onShouldAutoAdvanceChange?.(false);
+    return true;
+  }, [videoRef, clearTempSlow, onShouldAutoAdvanceChange]);
+  const stopRange = useCallback(() => {
+    const mine = rangeEndRef.current !== null && stopAtRef.current === rangeEndRef.current;
+    rangeEndRef.current = null;
+    if (!mine) return;
+    stopAtRef.current = null;
+    videoRef.current?.pause();
+    setIsPlaying(false);
+  }, [videoRef]);
 
   const togglePlay = useCallback(() => {
     if (!videoRef.current) return;
@@ -347,6 +387,7 @@ export function useVideoPlayer(params: UseVideoPlayerParams): UseVideoPlayerRetu
       videoRef.current.currentTime = newTime;
       setProgress(Number(e.target.value));
       
+      draggedRef.current = newTime;
       const targetSectionIndex = sections.findIndex(s => newTime >= s.startTime && newTime < s.endTime);
       
       if (targetSectionIndex !== -1) {
@@ -378,6 +419,8 @@ export function useVideoPlayer(params: UseVideoPlayerParams): UseVideoPlayerRetu
     setProgress,
     togglePlay,
     handleProgressSeek,
-    handleReplayCurrent
+    handleReplayCurrent,
+    playRange,
+    stopRange,
   };
 }

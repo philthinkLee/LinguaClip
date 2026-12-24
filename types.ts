@@ -37,11 +37,6 @@ export enum BlurPlaybackMode {
   CONTINUOUS = 'CONTINUOUS',                       // Continuous playback, manual pause
 }
 
-export interface VideoSource {
-  url: string;
-  file: File;
-}
-
 export interface SavedLine {
   id: string;        // Unique ID for storage
   text: string;
@@ -55,7 +50,6 @@ export type ClozeLevel = 'easy' | 'medium' | 'full';
 
 // Practice Configuration
 export type WordFront = 'word' | 'sentence';
-export type HomeLayout = 'grouped' | 'gallery' | 'workbench' | 'cover';
 
 export interface PracticeConfig {
   sectionLength: number; // in minutes. 0 means "Full Video" (no sections)
@@ -63,6 +57,7 @@ export interface PracticeConfig {
   blurPlaybackMode?: BlurPlaybackMode; // Default playback mode for blur mode
   clozeLevel?: ClozeLevel; // Dictation blank density; default 'full'
   autoAddReview?: boolean; // stuck lines go into the sentence deck on their own; default false
+  markReview?: boolean; // watch-mode marked lines also go into the sentence deck (docs/relisten.md); unset = legacy on, fresh off
   saveClips?: boolean; // review cards keep their own clip of the line (utils/clips.ts); default false
   clipKind?: 'video' | 'audio'; // what a new clip is: a small video, or sound + a still; default video
   videoShare?: number; // % of the practice page's width given to the video; default 60
@@ -71,7 +66,6 @@ export interface PracticeConfig {
   masteredBtn?: boolean; // review shows "Got it" on sentence cards (docs/review.md); default on
   weekStats?: boolean; // home shows the 7-day chart (docs/stats.md); default on
   todayBar?: boolean; // video home shows the "Today" bar (docs/stats.md); default on
-  homeLayout?: HomeLayout; // home shelf layout (docs/stats.md「首页样式」); default 'grouped'
   looseJudge?: boolean; // dictation ignores edge punctuation and case, marks near misses (docs/dictation-judge.md); default on
   subtitleMask?: boolean; // the hard-subtitle mask's menu items, key and block (docs/subtitle-mask.md); default on
   slowReplay?: boolean; // 2nd+ replay of the same line temporarily plays at 0.75x (docs/watch.md); default on
@@ -114,6 +108,8 @@ export interface AnkiConfig {
 // One provider's own settings, kept so switching providers back and forth on the
 // phone does not lose a key or the model picks (mobile/settings/AiSection.tsx).
 export type AiTiers = { fast?: string; tutor?: string; batch?: string };
+// Per-tier thinking level (utils/aiThinking.ts); unset = low.
+export type AiThinking = Partial<Record<'fast' | 'tutor' | 'batch', 'low' | 'medium' | 'high' | 'default'>>;
 
 export interface AIProfile {
   baseUrl?: string;
@@ -122,6 +118,7 @@ export interface AIProfile {
   segmentModel?: string;
   featureModels?: AIConfig['featureModels'];
   tiers?: AiTiers;
+  thinking?: AiThinking;
   models?: string[]; // last fetched model list
 }
 
@@ -133,11 +130,14 @@ export interface AIConfig {
   baseUrl?: string;     // OpenAI-compatible base URL; required
   segmentModel?: string; // model used to re-cut transcript lines on import
   provider?: 'openai' | 'claude' | 'gemini' | 'custom'; // phone AI tab preset (utils/aiConfig.ts AI_PRESETS)
-  featureModels?: Partial<Record<'lookup' | 'breakdown' | 'translate' | 'segment' | 'cloze' | 'keywords', string>>; // per-job model; empty = fallback (aiConfig.modelFor)
+  featureModels?: Partial<Record<'lookup' | 'breakdown' | 'translate' | 'segment' | 'cloze' | 'keywords' | 'teacher', string>>; // per-job model; empty = fallback (aiConfig.modelFor); teacher = 写一句的 AI 老师 (docs/expr-write.md)
   tiers?: AiTiers;      // three-tier model routing: fast / tutor / batch (utils/aiConfig.ts)
+  thinking?: AiThinking; // per-tier reasoning_effort level, whitelisted models only (utils/aiThinking.ts)
   profiles?: Partial<Record<'openai' | 'claude' | 'gemini' | 'custom', AIProfile>>; // what each provider had when the phone switched away from it
   autoBreakdown?: boolean; // prepare breakdowns as soon as an import finishes
   breakdownSounds?: boolean; // breakdowns also point out what makes the line hard to hear (docs/breakdown.md); default on
+  breakdownVoice?: 'tts' | 'original'; // 拆开教我每块放什么：标准发音（缺省）/ 影片原声（docs/breakdown.md）
+  markPrepBreakdown?: boolean; // 看剧 S / A 新增标记后在后台预先拆好（docs/breakdown.md）；默认开
   autoCloze?: boolean;     // prepare cloze blanks as soon as an import finishes
   autoKeywords?: boolean; // this episode's keywords after an import (utils/keywordPrep.ts)
   autoPhrases?: boolean; // the reader finds this episode's phrases (utils/phrasePrep.ts)
@@ -283,6 +283,8 @@ export interface VideoRecord {
     trashOriginal?: boolean;
     // The mp4 a conversion made; a retry starts from it instead of converting again.
     converted?: string;
+    // 重新转录一条已有字幕的记录（utils/retranscribe.ts）：失败时旧字幕原样保留。
+    redo?: boolean;
     // Android Phase 1: selected audio track index, extracted private audio path, and chunked ASR progress.
     trackIndex?: number;
     extractedPath?: string;

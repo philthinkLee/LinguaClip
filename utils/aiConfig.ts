@@ -1,5 +1,6 @@
 import { fetch } from '@tauri-apps/plugin-http';
 import type { AIConfig, AIProfile } from '../types';
+import { thinkingExtra } from './aiThinking';
 
 // Where the AI settings live, and how they turn into an OpenAI-compatible
 // endpoint. Kept apart from ai.ts so utils/resegment.ts can read the same
@@ -27,8 +28,11 @@ export const getAIConfig = (): AIConfig => {
   }
 };
 
+const aiListeners = new Set<() => void>();
+export const subscribeAIConfig = (fn: () => void) => { aiListeners.add(fn); return () => { aiListeners.delete(fn); }; };
 export const saveAIConfig = (config: AIConfig) => {
   localStorage.setItem(STORAGE_KEY_AI, JSON.stringify(config));
+  aiListeners.forEach(fn => fn());
 };
 
 // No default endpoint: the user brings their own provider, address and key.
@@ -95,7 +99,8 @@ export const aiHeaders = (baseUrl: string, apiKey: string, json = true): Record<
 export type AiFeature = 'lookup' | 'breakdown' | 'translate' | 'segment' | 'cloze' | 'keywords';
 export const AI_FEATURES: AiFeature[] = ['lookup', 'breakdown', 'translate', 'segment', 'cloze', 'keywords'];
 export type AiTier = 'fast' | 'tutor' | 'batch';
-export type AiTierFeature = 'tutor' | 'rewrite' | 'story' | 'guide' | 'speak' | 'picture';
+// teacher = 「我想表达 · 写一句」的出题与批改 (docs/expr-write.md): its own model in featureModels.teacher, thinking always low.
+export type AiTierFeature = 'tutor' | 'rewrite' | 'story' | 'guide' | 'speak' | 'picture' | 'teacher';
 export type AiAnyFeature = AiFeature | AiTierFeature;
 
 const isBaseFeature = (feature: AiAnyFeature): feature is AiFeature =>
@@ -108,12 +113,12 @@ export const tierOf = (feature: AiAnyFeature): AiTier => {
 };
 
 export const modelFor = (feature: AiAnyFeature, config: AIConfig = getAIConfig()): string => {
-  const own = isBaseFeature(feature) ? config.featureModels?.[feature] : undefined;
+  const own = isBaseFeature(feature) || feature === 'teacher' ? config.featureModels?.[feature] : undefined;
   const ownTrim = own?.trim();
   if (ownTrim) return ownTrim;
   const tier = config.tiers?.[tierOf(feature)]?.trim();
   if (tier) return tier;
-  const legacy = own === undefined && feature !== 'lookup' ? config.segmentModel?.trim() : '';
+  const legacy = own === undefined && feature !== 'lookup' && feature !== 'teacher' ? config.segmentModel?.trim() : '';
   return legacy || config.model?.trim() || '';
 };
 
@@ -151,7 +156,9 @@ export const aiRouter = (feature: AiAnyFeature): AiRouter | null => {
   const endpoint = getEndpoint();
   const model = modelFor(feature, config);
   if (!endpoint || !model) return null;
-  return { ...endpoint, model, headers: aiHeaders(endpoint.baseUrl, endpoint.apiKey), extra: chatExtras(endpoint.baseUrl) };
+  // extra = every provider-specific body field (Claude budget, reasoning_effort): chat() and streamChat() both send it as-is.
+  const extra = { ...chatExtras(endpoint.baseUrl), ...thinkingExtra(feature, config, model, endpoint.baseUrl) };
+  return { ...endpoint, model, headers: aiHeaders(endpoint.baseUrl, endpoint.apiKey), extra };
 };
 
 // The fetched list is remembered so the picker still has options the next time
@@ -191,7 +198,8 @@ export const switchProvider = (config: AIConfig, next: AiProvider, models: strin
   const parked: AIProfile = {
     baseUrl: config.baseUrl, apiKey: config.apiKey, model: config.model,
     segmentModel: config.segmentModel, featureModels: config.featureModels,
-    tiers: config.tiers ? { ...config.tiers } : undefined, models,
+    tiers: config.tiers ? { ...config.tiers } : undefined,
+    thinking: config.thinking ? { ...config.thinking } : undefined, models,
   };
   const profiles = { ...config.profiles, [cur]: parked };
   const back: AIProfile = (next === cur ? parked : profiles[next]) ?? {};
@@ -206,6 +214,7 @@ export const switchProvider = (config: AIConfig, next: AiProvider, models: strin
       segmentModel: back.segmentModel ?? '',
       featureModels: back.featureModels ?? {},
       tiers: back.tiers ? { ...back.tiers } : {},
+      thinking: back.thinking ? { ...back.thinking } : {},
     },
     models: back.models ?? [],
   };

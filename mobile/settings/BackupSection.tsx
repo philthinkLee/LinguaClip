@@ -20,13 +20,16 @@ import {
   undoLastRestore,
   type PreSnapshotInfo,
 } from '../restore';
+import type { PickedKept } from '../keptRestore';
 import { btnPlain, btnPrimary, sheet } from '../ui';
+import { exprCount } from '../../utils/speakDrill/exprModel';
 
 interface PendingRestoreDialog {
   backup: MobileBackup;
-  now: { videos: number; cards: number; photos: number | null };
+  now: { videos: number; cards: number; photos: number | null; expr?: number | null };
   zip?: string;
   cross?: boolean;
+  kept?: PickedKept;
 }
 
 export const BackupSection: React.FC = () => {
@@ -104,8 +107,10 @@ export const BackupSection: React.FC = () => {
     exportBackup(android ? { includeKeys } : undefined)
       .then(n => {
         if (!n) return;
-        const base = t('m.bkExported', n);
-        setNote(n.omittedPictures ? `${base}\n${t('pictureMobile.backupOmitted', { n: n.omittedPictures })}` : base);
+        const lines = [t('m.bkExported', n)];
+        if (n.omittedPictures) lines.push(t('pictureMobile.backupOmitted', { n: n.omittedPictures }));
+        if (n.keptMissing) lines.push(t('keepSync.backupNoKept', { n: n.keptMissing }));
+        setNote(lines.join('\n'));
       }, e => { console.error(e); setNote(t('m.bkExportFail', { why: describe(e) })); })
       .finally(() => setBusyState(false));
   };
@@ -134,7 +139,7 @@ export const BackupSection: React.FC = () => {
       if (!picked) return;
       stagedZip = !!picked.zip;
       const now = await currentCounts();
-      setPendingRestore({ backup: picked.backup, now, zip: picked.zip, cross: picked.cross });
+      setPendingRestore({ backup: picked.backup, now, zip: picked.zip, cross: picked.cross, kept: picked.kept });
     } catch (e) {
       if (stagedZip) await discardAndroidStagedZip().catch(console.error);
       console.error(e);
@@ -146,11 +151,11 @@ export const BackupSection: React.FC = () => {
 
   const confirmRestore = async () => {
     if (!pendingRestore || busyRef.current) return;
-    const { backup, zip, cross } = pendingRestore;
+    const { backup, zip, cross, kept } = pendingRestore;
     setBusyState(true);
     setNote('');
     try {
-      await startRestore(backup, { zip, cross }); // reloads on success
+      await startRestore(backup, { zip, cross, kept: kept?.pending }); // reloads on success
     } catch (e) {
       setPendingRestore(null);
       if (zip) await discardAndroidStagedZip().catch(console.error);
@@ -266,6 +271,12 @@ export const BackupSection: React.FC = () => {
                 </p>
               );
             })()}
+            {(() => { // 「我的表达」: now / in the backup (only when either side has some, or can't be read)
+              const now = pendingRestore.now.expr === undefined ? 0 : pendingRestore.now.expr, backup = exprCount(pendingRestore.backup.review.meta);
+              if (now === 0 && backup === 0) return null;
+              return <p className="text-[14px] text-mute tabular-nums">{now === null || backup === null ? t('expr.restoreUnread') : t('expr.restoreLine', { now, backup })}</p>;
+            })()}
+            {pendingRestore.kept?.text && <p data-testid="restore-kept-line" className="text-[14px] text-accent font-semibold leading-relaxed">{pendingRestore.kept.text}</p>}
             <p className="text-[14px] text-mute leading-relaxed">{t('m.w3BkWarn')}</p>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button type="button" disabled={busy} className={btnPlain} onClick={cancelRestoreDialog}>

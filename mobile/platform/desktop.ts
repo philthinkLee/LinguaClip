@@ -28,7 +28,7 @@ import type {
 } from '../../utils/desktop';
 import type { WebDavConfig } from '../../utils/syncConfig';
 import { createSseParser } from '../../utils/aiStream';
-import { deleteCache, getAudio, readCache, writeCache } from '../store';
+import { deleteCache, deleteCacheKind, getAudio, readCache, writeCache } from '../store';
 import { blobId } from '../backup';
 import { transcribe } from '../transcribe';
 
@@ -94,6 +94,7 @@ export async function readCacheText(id: string, kind: CacheKind): Promise<string
 }
 
 export const writeCacheText = (id: string, kind: CacheKind, text: string): Promise<void> => writeCache(id, kind, text);
+export const removeCacheText = (id: string, kind: CacheKind): Promise<void> => deleteCacheKind(id, kind);
 export const deleteCacheTexts = (id: string): Promise<void> => deleteCache(id);
 
 // The Japanese splitting dictionary: Cache Storage instead of files on disk.
@@ -101,9 +102,9 @@ export { jaDictStatus, installJaDict, removeJaDict, onJaDictProgress, readBinary
 
 // Android-only native clip / desktop-zip backup & restore hooks (no-ops on web/PWA).
 export const resolveCardClipSrc = async (_clipFile: string): Promise<string | null> => null;
-export const exportAndroidBackupZip = async (_includeKeys: boolean): Promise<{ videos: number; cards: number; path: string; omittedPictures?: number } | null> => null;
+export const exportAndroidBackupZip = async (_includeKeys: boolean): Promise<{ videos: number; cards: number; path: string; omittedPictures?: number; keptMissing?: number } | null> => null;
 export const pickAndroidBackup = async (): Promise<{ kind: 'zip'; manifest: unknown; data: unknown; stagedZip: string; appVersion: string } | { kind: 'json'; text: string } | null> => null;
-export const unpackAndroidZip = async (_stagedZip: string): Promise<number> => 0;
+export const unpackAndroidZip = async (_stagedZip: string, _skipKept = false): Promise<number> => 0;
 export const cleanupAndroidStagedZip = async (): Promise<void> => {};
 export const prepareAndroidRestore = async (): Promise<void> => {};
 
@@ -373,3 +374,5 @@ export async function shadowTranscribe(args: ShadowTranscribeArgs): Promise<Shad
 export async function openExternal(url: string): Promise<void> {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
+// 保留原声切片：手机不支持（docs/keep-audio.md §8）。
+export * from './desktopKeep';

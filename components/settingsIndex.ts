@@ -5,7 +5,8 @@ import type { DictKey } from '../utils/i18n';
 import { zh } from '../utils/i18n.zh';
 import { en } from '../utils/i18n.en';
 import type { Level } from '../utils/customPick';
-import { getSpeakDrill, getUserLevel } from '../utils/storage';
+import { getExprWrite, getSpeakDrill, getUserLevel } from '../utils/storage';
+import { KEEP_AUDIO_TO_PHONE_READY } from '../utils/keepToPhoneGate';
 
 export type SettingsPageId = 'general' | 'practice' | 'speak' | 'lookup' | 'cards' | 'ai' | 'import' | 'data';
 export type SettingsGroupId = 'daily' | 'connect';
@@ -54,16 +55,14 @@ export interface SettingsSearchCtx {
   pictureWords?: boolean;
   speakDrill?: boolean;
   userLevel?: Level | null;
+  exprWrite?: boolean;
 }
 
 export const SETTINGS_INDEX: SettingsIndexItem[] = [
   // --- 通用 ---
   { id: 's-lang', page: 'general', cardKey: 'settings.page.general', titleKey: 'settings.language', anchorId: 's-lang', extra: '中文 English language' },
   { id: 's-theme', page: 'general', cardKey: 'settings.page.general', titleKey: 'theme.title', hintKey: 'theme.hint', anchorId: 's-theme', extra: 'dark light 深色 浅色 主题' },
-  { id: 's-home-layout', page: 'general', cardKey: 'settings.page.general', titleKey: 'settingsGeneral.homeLayout', hintKey: 'settingsGeneral.homeLayoutHint', anchorId: 's-home-layout' },
-  { id: 's-today-bar', page: 'general', cardKey: 'settings.card.homeShow', titleKey: 'settingsGeneral.todayBar', hintKey: 'settingsGeneral.todayBarHint', anchorId: 's-today-bar' },
   { id: 's-week-stats', page: 'general', cardKey: 'settings.card.homeShow', titleKey: 'settingsGeneral.weekStats', hintKey: 'settingsGeneral.weekStatsHint', anchorId: 's-week-stats' },
-  { id: 's-relisten', page: 'general', cardKey: 'settings.card.homeShow', titleKey: 'settingsGeneral.relistenOn', hintKey: 'settingsGeneral.relistenOnHint', anchorId: 's-relisten' },
   { id: 's-vocab-pct', page: 'general', cardKey: 'settings.card.homeShow', titleKey: 'settingsGeneral.vocabPct', hintKey: 'settingsGeneral.vocabPctHint', anchorId: 's-vocab-pct' },
   { id: 's-yt-entry', page: 'general', cardKey: 'settings.card.homeShow', titleKey: 'youtube.settingEntry', hintKey: 'youtube.settingEntryHint', anchorId: 's-yt-entry', extra: 'YouTube' },
 
@@ -77,12 +76,15 @@ export const SETTINGS_INDEX: SettingsIndexItem[] = [
   { id: 's-picture-prewarm', page: 'practice', cardKey: 'settings.card.practiceAids', titleKey: 'picture.prewarmVoice', hintKey: 'picture.prewarmVoiceHint', anchorId: 's-picture-prewarm', extra: '看图学词 发音 预取 提前 朗读 TTS prewarm', when: c => c.pictureWords !== false },
   { id: 's-picture-ignore', page: 'practice', cardKey: 'settings.card.practiceAids', titleKey: 'picture.ignoreTitle', hintKey: 'picture.ignoreHint', anchorId: 's-picture-ignore', extra: '看图学词 屏蔽 不要 拿掉 不再显示 名单 hidden words ignore block', when: c => c.pictureWords !== false },
   { id: 's-section-length', page: 'practice', cardKey: 'settings.fold.practiceDetail', titleKey: 'settingsGeneral.sectionLength', hintKey: 'settingsGeneral.sectionLengthHintFull', foldIds: ['practice-detail'], anchorId: 's-section-length' },
+  { id: 's-segment-watch-len', page: 'practice', cardKey: 'settings.fold.practiceDetail', titleKey: 'settingsPractice.segmentWatchLen', hintKey: 'settingsPractice.segmentWatchLenHint', foldIds: ['practice-detail'], anchorId: 's-segment-watch-len', extra: '分段看 segment watch 分钟' },
   { id: 's-loose-judge', page: 'practice', cardKey: 'settings.fold.practiceDetail', titleKey: 'settingsGeneral.looseJudge', hintKey: 'settingsGeneral.looseJudgeHint', foldIds: ['practice-detail'], anchorId: 's-loose-judge' },
   { id: 's-listen-tries', page: 'practice', cardKey: 'settings.fold.practiceDetail', titleKey: 'settingsGeneral.listenTries', hintKey: 'settingsGeneral.listenTriesHint', foldIds: ['practice-detail'], anchorId: 's-listen-tries' },
 
   // --- 开口说 ---
   { id: 's-shadowing', page: 'speak', cardKey: 'settings.page.speak', titleKey: 'settingsGeneral.shadowing', hintKey: 'settingsGeneral.shadowingHint', anchorId: 's-shadowing', extra: 'shadowing 录音' },
   { id: 's-speak-drill', page: 'speak', cardKey: 'settings.page.speak', titleKey: 'speakDrill.settingTitle', hintKey: 'speakDrill.settingHint', anchorId: 's-speak-drill', extra: '口语' },
+  { id: 's-turn-drill', page: 'speak', cardKey: 'settings.page.speak', titleKey: 'turn.settingTitle', hintKey: 'turn.settingHint', anchorId: 's-turn-drill', extra: '接话 问答 回答 暂停 sentence mining reply your turn' },
+  { id: 's-my-expr', page: 'speak', cardKey: 'settings.page.speak', titleKey: 'expr.settingTitle', hintKey: 'expr.settingHint', anchorId: 's-my-expr', extra: '表达 说法 收藏 我也想这样说 排期 expressions phrases keep' },
   { id: 's-user-level', page: 'speak', cardKey: 'settings.page.speak', titleKey: 'speakDrill.levelSettingTitle', hintKey: 'speakDrill.levelSettingHint', anchorId: 's-user-level', extra: 'CEFR A1 A2 B1 B2 C1 C2 难度 difficulty level' },
   {
     id: 's-speak-band', page: 'speak', cardKey: 'settings.page.speak', titleKey: 'speakDrill.levelBandTitle', hintKey: 'speakDrill.levelBandHint', anchorId: 's-speak-band', extra: '难度 difficulty',
@@ -107,6 +109,13 @@ export const SETTINGS_INDEX: SettingsIndexItem[] = [
   { id: 's-word-voice', page: 'cards', cardKey: 'settings.page.cards', titleKey: 'settingsGeneral.wordVoice', hintKey: 'settingsGeneral.wordVoiceTtsHint', anchorId: 's-word-voice', extra: 'TTS 发音' },
   { id: 's-tts-mode', page: 'cards', cardKey: 'settings.page.cards', titleKey: 'tts.modeLabel', hintKey: 'tts.modeHint', anchorId: 's-tts-mode', extra: 'TTS Edge Fish Audio ElevenLabs MiniMax Azure Gemini Google Cartesia OpenAI 朗读 发音服务 语音' },
   { id: 's-auto-add-review', page: 'cards', cardKey: 'settings.page.cards', titleKey: 'settingsGeneral.autoAddReview', hintKey: 'settingsGeneral.autoAddReviewLabel', anchorId: 's-auto-add-review' },
+  { id: 's-mark-review', page: 'cards', cardKey: 'settings.page.cards', titleKey: 'settingsCards.markReviewLabel', hintKey: 'settingsCards.markReviewHint', anchorId: 's-mark-review', extra: '看剧 标记 收藏 复习 watch mark save' },
+  { id: 's-expr-write', page: 'cards', cardKey: 'settings.page.cards', titleKey: 'ew.settingTitle', hintKey: 'ew.settingHint', anchorId: 's-expr-write', extra: '我的表达 写作 造句 AI 老师 express write' },
+  {
+    id: 's-expr-write-mix', page: 'cards', cardKey: 'settings.page.cards', titleKey: 'ew.mixTitle', hintKey: 'ew.mixHint', anchorId: 's-expr-write-mix',
+    extra: '混排 今天复习 表达 自动 穿插 mix today review expression',
+    when: c => (c.exprWrite ?? getExprWrite()) !== false,
+  },
   { id: 's-mastered-btn', page: 'cards', cardKey: 'settings.page.cards', titleKey: 'settingsCards.mastered', hintKey: 'settingsCards.masteredHint', anchorId: 's-mastered-btn' },
   { id: 's-clips', page: 'cards', cardKey: 'settings.fold.cardAudio', titleKey: 'settingsGeneral.clips', hintKey: 'settingsGeneral.clipsHint', foldIds: ['cards-audio'], anchorId: 's-clips' },
   { id: 's-start-padding', page: 'cards', cardKey: 'settings.fold.cardAudio', titleKey: 'settingsGeneral.startPadding', hintKey: 'settingsGeneral.startPaddingHint', foldIds: ['cards-audio'], anchorId: 's-start-padding' },
@@ -120,17 +129,21 @@ export const SETTINGS_INDEX: SettingsIndexItem[] = [
   { id: 's-ai-fast', page: 'ai', cardKey: 'settings.group.aiConnect', titleKey: 'settingsAI.tierFast', hintKey: 'settingsAI.tierFastHint', anchorId: 's-ai-fast' },
   { id: 's-ai-tutor', page: 'ai', cardKey: 'settings.fold.aiAdv', titleKey: 'settingsAI.tierTutor', hintKey: 'settingsAI.tierTutorHint', foldIds: ['ai-adv'], anchorId: 's-ai-tutor' },
   { id: 's-ai-batch', page: 'ai', cardKey: 'settings.fold.aiAdv', titleKey: 'settingsAI.tierBatch', hintKey: 'settingsAI.tierBatchHint', foldIds: ['ai-adv'], anchorId: 's-ai-batch' },
+  { id: 's-ai-thinking', page: 'ai', cardKey: 'settings.fold.aiAdv', titleKey: 'settingsAI.thinking', hintKey: 'settingsAI.thinkingHint', foldIds: ['ai-adv'], anchorId: 's-ai-thinking', extra: '思考 推理 reasoning effort thinking 低 中 高' },
   { id: 's-ai-segment', page: 'ai', cardKey: 'settings.fold.aiAdv', titleKey: 'settingsAI.segmentModel', hintKey: 'settingsAI.segmentModelHint', foldIds: ['ai-adv'], anchorId: 's-ai-segment' },
   { id: 's-ai-usage', page: 'ai', cardKey: 'settings.fold.aiAdv', titleKey: 'settings.group.aiUsage', foldIds: ['ai-adv'], anchorId: 's-ai-usage', extra: 'tokens' },
   { id: 's-ai-cap', page: 'ai', cardKey: 'settings.fold.aiAdv', titleKey: 'settingsAI.dailyCap', hintKey: 'settingsAI.dailyCapHint', foldIds: ['ai-adv'], anchorId: 's-ai-cap' },
   { id: 's-ai-per-feature', page: 'ai', cardKey: 'settings.fold.aiAdv', titleKey: 'settingsAI.perFeature', hintKey: 'settingsAI.perFeatureHint', foldIds: ['ai-adv'], anchorId: 's-ai-per-feature' },
+  { id: 's-ai-teacher', page: 'ai', cardKey: 'settings.fold.aiAdv', titleKey: 'ew.teacherModel', hintKey: 'settingsAI.perFeatureHint', foldIds: ['ai-adv'], anchorId: 's-ai-teacher', extra: '写一句 我想表达 teacher' },
   { id: 's-ai-limits', page: 'ai', cardKey: 'settings.fold.aiAdv', titleKey: 'settingsAI.limits', hintKey: 'settingsAI.limitsHint', foldIds: ['ai-adv'], anchorId: 's-ai-limits', extra: '并发' },
   { id: 's-ai-temp', page: 'ai', cardKey: 'settings.fold.aiAdv', titleKey: 'settingsAI.temperature', hintKey: 'settingsAI.temperatureHint', foldIds: ['ai-adv'], anchorId: 's-ai-temp' },
   { id: 's-ai-auto-breakdown', page: 'ai', cardKey: 'settings.fold.aiImport', titleKey: 'settingsAI.autoBreakdown', foldIds: ['ai-import'], anchorId: 's-ai-auto-breakdown' },
   { id: 's-ai-auto-cloze', page: 'ai', cardKey: 'settings.fold.aiImport', titleKey: 'settingsAI.autoCloze', foldIds: ['ai-import'], anchorId: 's-ai-auto-cloze' },
   { id: 's-ai-auto-keywords', page: 'ai', cardKey: 'settings.fold.aiImport', titleKey: 'settingsAI.autoKeywords', foldIds: ['ai-import'], anchorId: 's-ai-auto-keywords' },
-  { id: 's-ai-auto-phrases', page: 'ai', cardKey: 'settings.fold.aiImport', titleKey: 'settingsAI.autoPhrases', hintKey: 'settingsAI.autoPhrasesHint', foldIds: ['ai-import'], anchorId: 's-ai-auto-phrases' },
+  { id: 's-ai-auto-phrases', page: 'ai', cardKey: 'settings.fold.aiImport', titleKey: 'settingsAI.phraseMode', hintKey: 'settingsAI.phraseModeHint', foldIds: ['ai-import'], anchorId: 's-ai-auto-phrases' },
   { id: 's-ai-breakdown-sounds', page: 'ai', cardKey: 'settings.fold.aiImport', titleKey: 'settingsAI.breakdownSounds', hintKey: 'settingsAI.breakdownSoundsHint', foldIds: ['ai-import'], anchorId: 's-ai-breakdown-sounds' },
+  { id: 's-ai-breakdown-voice', page: 'ai', cardKey: 'settings.fold.aiImport', titleKey: 'settingsAI.breakdownVoice', hintKey: 'settingsAI.breakdownVoiceHint', foldIds: ['ai-import'], anchorId: 's-ai-breakdown-voice', extra: '拆开教我 原声 标准发音 original audio clear voice' },
+  { id: 's-ai-mark-prep', page: 'ai', cardKey: 'settings.fold.aiImport', titleKey: 'settingsAI.markPrep', hintKey: 'settingsAI.markPrepHint', foldIds: ['ai-import'], anchorId: 's-ai-mark-prep', extra: '拆开教我 预拆 标记 回听 发音 付费 计费 prepare marks replay audio voice billed' },
   { id: 's-ai-ja-check', page: 'ai', cardKey: 'settings.fold.aiImport', titleKey: 'settingsAI.jaCheck', hintKey: 'settingsAI.jaCheckHint', foldIds: ['ai-import'], anchorId: 's-ai-ja-check' },
   { id: 's-picture-vision', page: 'ai', cardKey: 'picture.settingsTitle', titleKey: 'picture.visionSection', hintKey: 'picture.visionBoxFmtHint', foldIds: ['ai-picture'], anchorId: 's-picture-vision', extra: '看图学词 识图 picture vision' },
   { id: 's-picture-boxfmt', page: 'ai', cardKey: 'picture.settingsTitle', titleKey: 'picture.visionBoxFmt', hintKey: 'picture.visionBoxFmtHint', foldIds: ['ai-picture'], anchorId: 's-picture-boxfmt', extra: '坐标 box yxyx xyxy' },
@@ -147,8 +160,10 @@ export const SETTINGS_INDEX: SettingsIndexItem[] = [
 
   // --- 数据与同步 ---
   { id: 's-backup', page: 'data', cardKey: 'settings.group.backup', titleKey: 'settings.group.backup', hintKey: 'backup.hint', anchorId: 's-backup', extra: '恢复 restore' },
+  { id: 's-kept-audio', page: 'data', cardKey: 'keepSettings.title', titleKey: 'keepSettings.title', hintKey: 'keepSettings.hint', foldIds: ['data-kept'], anchorId: 's-kept-audio', extra: '原声 片段 清理 空间 画面 截图 视频 kept sound clips cleanup picture still video' },
   { id: 's-sync', page: 'data', cardKey: 'settings.group.sync', titleKey: 'settings.group.sync', hintKey: 'sync.subtitle', foldIds: ['data-sync'], anchorId: 's-sync', extra: 'WebDAV 坚果云 手机' },
   { id: 's-picture-to-phone', page: 'data', cardKey: 'settings.group.sync', titleKey: 'pictureSync.toPhone', hintKey: 'pictureSync.toPhoneHint', foldIds: ['data-sync'], anchorId: 's-sync', extra: '看图学词 图片 手机 网盘 picture' },
+  { id: 's-keep-to-phone', page: 'data', cardKey: 'settings.group.sync', titleKey: 'keepSync.toggle', hintKey: 'keepSync.hint', foldIds: ['data-sync'], anchorId: 's-sync', extra: '保留原声 标记 回听 离线 手机 kept audio offline replay', when: () => KEEP_AUDIO_TO_PHONE_READY },
   { id: 's-anki', page: 'data', cardKey: 'settings.group.anki', titleKey: 'settings.group.anki', hintKey: 'settingsAnki.url', foldIds: ['data-anki'], anchorId: 's-anki', extra: 'AnkiConnect 牌组 导出' },
   { id: 's-shortcuts', page: 'data', cardKey: 'settings.group.shortcuts', titleKey: 'settings.group.shortcuts', hintKey: 'settings.fold.keysSum', foldIds: ['data-keys'], anchorId: 's-shortcuts', extra: '按键 hotkeys' },
   { id: 's-about', page: 'data', cardKey: 'settings.group.about', titleKey: 'settings.group.about', anchorId: 's-about', extra: '支持者 激活码 更新 版本 update license' },

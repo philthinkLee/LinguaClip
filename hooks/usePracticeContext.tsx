@@ -1,7 +1,7 @@
 import React, { createContext, useContext } from 'react';
 import { PracticeMode, Subtitle, VideoRecord, VideoSection, AnkiConfig, LearningMode, BlurPlaybackMode } from '../types';
 import type { DictLang } from '../utils/dictionary';
-import type { StudyWay } from '../utils/studyWays';
+import type { StudyWay, WaySelectOpts } from '../utils/studyWays';
 
 export interface PracticeContextPractice {
   videoId: string | null;
@@ -18,7 +18,7 @@ export interface PracticeContextPractice {
   videoName: string;
   videoLang?: DictLang;
   watch: Set<number> | null; // custom set: ids of lines only watched; null = section by section
-  practiceRecord?: Pick<VideoRecord, 'podcast' | 'videoPath' | 'videoFileName'> | null;
+  practiceRecord?: Pick<VideoRecord, 'id' | 'podcast' | 'videoPath' | 'videoFileName'> | null;
   hasReader?: boolean;
   hasListen?: boolean;
 }
@@ -57,6 +57,8 @@ export interface PracticeContextActions {
   onReplayCurrent: (autoAdvanceAfter?: boolean, fromRatio?: number, toRatio?: number, fromLoop?: boolean) => void;
   onToggleLoop: () => void;
   onSetStepReplay: (play: (() => void) | null) => void; // non-null: replays call this instead
+  onPlayRange: (from: number, to: number) => boolean | null; // 拆开教我原声块：原样放这段；false = 视频不可用，null = Anki 录音中不放
+  onStopRange: () => void; // 停掉上面放出去、还在响的那段
   onSkip: (direction: 'prev' | 'next') => void;
   onProgressSeek: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onToggleSaveCurrent: () => void;
@@ -73,7 +75,7 @@ export interface PracticeContextActions {
   onDeleteSavedItem: (id: number, e: React.MouseEvent) => void;
   onJumpToSaved: (id: number) => void;
   onSetBlurPlaybackMode: (mode: BlurPlaybackMode) => void;
-  onSwitchWay?: (way: StudyWay) => void;
+  onSwitchWay?: (way: StudyWay, opts?: WaySelectOpts) => void;
 }
 
 export interface PracticeContextValue {

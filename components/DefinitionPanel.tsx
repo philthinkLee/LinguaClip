@@ -6,7 +6,7 @@ import { Btn, Card, Stamp } from './ui';
 import { useT } from '../utils/i18n';
 import { escHtml, withAiBlock } from '../utils/anki';
 import { useClip } from './ReviewSession';
-import type { Source } from '../utils/clips';
+import { lineSourceFor, type Source } from '../utils/clips';
 import { getAllVideoRecords, getVideoRecord } from '../utils/videoStorage';
 import { getAllCards } from '../utils/review';
 import { hasRealSourceWordCard, type WordSaveOutcome } from '../utils/storyStudio';
@@ -16,6 +16,7 @@ import { getCrossAppear, getWordVoice } from '../utils/storage';
 import { wordVoiceUrl } from '../utils/wordVoice';
 import type { DictEntryWithMeta } from '../utils/dictRecommend';
 import type { DictLang } from '../utils/dictionary';
+import { senseWords } from '../utils/exprWrite/scene';
 import { detectLang } from '../utils/langDetect';
 import { inferVideoLang, recordVocabKnown, recordVocabLookup } from '../utils/vocabBrain';
 import { isWordTtsMode } from '../utils/picture/crossModule';
@@ -23,6 +24,7 @@ import { langFromPictureId } from '../utils/picture/ids';
 import CrossAppearRow from './CrossAppearRow';
 import { useWordMarks, type LineAt } from '../hooks/useWordMarks';
 import { phraseHintSeen } from '../hooks/usePhraseDrag';
+import { placeBeside } from './cardPlace';
 
 // Single word-definition surface for both learning modes: a small card beside the
 // clicked word (below it, or above when there's more room there), closed by Esc, the X or a click outside. A dictionary entry is
@@ -35,6 +37,10 @@ import { phraseHintSeen } from '../hooks/usePhraseDrag';
 // unset = the record's video; `busy` = the page is recording an Anki clip, so no sound now.
 export type SayLine = { videoId: string; text: string; start: number; end: number; source?: Source | null; busy?: boolean };
 
+// strip: a row drawn with the card's own player; backdrop: style for the click-away layer (a hole over the line, so its words stay clickable).
+// busy: this card's own word clip is being cut for Anki (the strip goes quiet).
+// foot: the bottom row on the same player (把这段加入听辨复习 and the line's saved parts, components/ListenFocusRow.tsx).
+export type ListenSlot = { strip: (clip: ReturnType<typeof useClip>, busy: boolean) => React.ReactNode; foot?: (clip: ReturnType<typeof useClip>, busy: boolean) => React.ReactNode; backdrop?: React.CSSProperties };
 export type WordToAnki = (word: string, definition: string, example?: string) => void | Promise<void>;
 
 export interface DefinitionState {
@@ -53,18 +59,6 @@ export interface DefinitionState {
 }
 
 export const emptyDefinition: DefinitionState = { word: null, dict: null, data: null, loading: false, failed: false };
-
-// Beside the word: centred on it, on the side with more room, kept inside the window.
-const placeBeside = (a: DOMRect | undefined): React.CSSProperties => {
-  const vw = window.innerWidth, vh = window.innerHeight, gap = 8, edge = 16;
-  const width = Math.min(340, vw - 2 * edge);
-  if (!a) return { width, right: edge, top: 64, maxHeight: vh - 140 };
-  const left = Math.min(Math.max(a.left + a.width / 2 - width / 2, edge), vw - width - edge);
-  const below = vh - a.bottom - gap - edge, above = a.top - gap - edge;
-  return below >= 280 || below >= above
-    ? { width, left, top: a.bottom + gap, maxHeight: below }
-    : { width, left, bottom: vh - a.top + gap, maxHeight: above };
-};
 
 // AI text is plain text: escaped before it becomes card HTML.
 const aiHtml = (d: AI.WordDefinition) => `<b>${escHtml(d.word)}</b> <i>(${escHtml(d.partOfSpeech)})</i><br/>${escHtml(d.definition)}`;
@@ -153,7 +147,10 @@ const DefinitionPanel: React.FC<{
   say?: SayLine | null;
   at?: LineAt | null; // the line a kept word is filed under, when there is no `say` to tell it
   phraseTip?: boolean; // the line looked up from can be dragged across for a phrase
-}> = ({ def, onClose, onWordToAnki, onExplain, onKeepWord, onAskTutor, say, at, phraseTip = true }) => {
+  footer?: React.ReactNode; // the reader's line actions (save / replay / more), a row under the meanings
+  listen?: ListenSlot; // the watch page's listen strip (components/ListenStrip.tsx), on this card's own player
+  express?: (w: { base: string; text: string; meaning: string }) => React.ReactNode; // the reader's 「我想表达」(docs/expr-write.md): with it, a row 加入复习 | 我想表达
+}> = ({ def, onClose, onWordToAnki, onExplain, onKeepWord, onAskTutor, say, at, phraseTip = true, footer, listen, express }) => {
   const t = useT();
   const [add, setAdd] = useState<AddState>({ busy: null, failed: null });
   const marks = useWordMarks(at !== undefined ? at : say ? { videoId: say.videoId, start: say.start } : null, def.word);
@@ -187,8 +184,8 @@ const DefinitionPanel: React.FC<{
   useEffect(() => {
     if (!say || !def.word) return;
     let live = true;
-    const src = say.source !== undefined ? Promise.resolve(say.source)
-      : getVideoRecord(say.videoId).then(r => (r?.videoPath ? { path: r.videoPath, offset: 0 } : null), () => null);
+    // Original gone and this line kept: its saved sound, not the silent missing file (lineSourceFor).
+    const src = say.source !== undefined ? Promise.resolve(say.source) : lineSourceFor(say.videoId, say.text, say.start, say.end);
     Promise.all([src, loadWords(say.videoId)]).then(([s, words]) => {
       if (live) setSpot({ src: s, at: locateWord({ text: say.text, startTime: say.start, endTime: say.end }, def.word!, words) });
     });
@@ -286,12 +283,22 @@ const DefinitionPanel: React.FC<{
 
   let n = 0; // running meaning number, matching pick.index
   const pickIndex = def.pick?.index ?? null;
+  // The row's two actions work on one meaning: the one the AI picked, else the first.
+  const prefId = pickIndex !== null && pickIndex > 0 && ids[pickIndex - 1] ? ids[pickIndex - 1] : ids[0];
+  const wantOf = (id: string) => {
+    if (id === 'ai') return def.data ? { base: def.data.word || def.word || '', text: def.word || '', meaning: def.data.definition } : null;
+    const [ei, si] = id.split(':').map(Number), e = def.dict?.[ei], sense = e?.senses[si];
+    // the meaning only: never the headword / part of speech that the Anki fields lead with
+    return sense ? { base: e?.word || def.word || '', text: def.word || '', meaning: senseWords(sense.text) } : null;
+  };
+  const want = express && !def.loading && prefId ? wantOf(prefId) : null;
 
   return (
-  <div className="fixed inset-0 z-40 fade-in" onMouseDown={onClose}>
-  {say && clip.video('hidden')}
+  <div className="fixed inset-0 z-40 fade-in" style={listen?.backdrop} onMouseDown={onClose}>
+  {(say || listen) && clip.video('hidden')}
   <Card className="absolute !rounded-2xl shadow-lift flex flex-col" style={placeBeside(def.anchor)} role="dialog" aria-label={t('definition.ariaLabel')} onMouseDown={e => e.stopPropagation()}>
     <Btn square size="sm" flat onClick={onClose} title={t('common.close')} className="!absolute right-2 top-2 z-10"><X size={15} /></Btn>
+    {listen && <div data-def-listen className="shrink-0 border-b border-line pl-3 pr-11 py-2">{listen.strip(clip, !!say?.busy || add.busy !== null)}</div>}
 
     <div className="flex-1 overflow-y-auto p-4 pr-10">
       {def.loading ? (
@@ -369,6 +376,16 @@ const DefinitionPanel: React.FC<{
         <CrossAppearRow word={def.word} lang={wordLang} excludeVideoId={say?.videoId} fallbackText={def.context || def.word} compact />
       )}
     </div>
+    {want && (
+      <div data-def-acts className="shrink-0 border-t border-line px-3 py-2 flex flex-wrap items-center gap-2">
+        {onKeepWord && (
+          <Btn size="sm" tone={isKept(prefId) ? 'accent-soft' : 'white'} disabled={isKept(prefId)} onClick={() => keep(prefId)}>
+            {isKept(prefId) ? <BookmarkCheck size={14} /> : <BookmarkPlus size={14} />} {t(isKept(prefId) ? 'ew.inReview' : 'ew.addReview')}
+          </Btn>
+        )}
+        {express!(want)}
+      </div>
+    )}
     {onAskTutor && !def.loading && def.word && (
       <div className="shrink-0 border-t border-line px-4 py-2 flex justify-end">
         <Btn size="sm" flat onClick={onAskTutor} title={t('tutor.askTitle')}>
@@ -376,6 +393,8 @@ const DefinitionPanel: React.FC<{
         </Btn>
       </div>
     )}
+    {footer && <div data-def-footer className="shrink-0 border-t border-line px-2.5 py-2">{footer}</div>}
+    {listen?.foot && <div data-def-focus className="shrink-0 border-t border-line px-3 py-2.5">{listen.foot(clip, !!say?.busy || add.busy !== null)}</div>}
   </Card>
   </div>
   );

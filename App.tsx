@@ -6,7 +6,9 @@ import type { SettingsPageId } from './components/settingsIndex';
 import Home from './components/Home';
 import Shell from './components/Shell';
 import Studio from './components/Studio';
-import WatchPage from './components/WatchPage';
+import WatchPage, { type WatchExitInfo } from './components/WatchPage';
+import type { WatchExitHint } from './components/HomeMarkBanner';
+import type { WatchInitialReplay } from './utils/markReplayPure';
 import PicturePage from './components/PicturePage';
 import PictureQueueBar from './components/PictureQueueBar';
 import CustomPanel, { paceOf } from './components/CustomPanel';
@@ -34,8 +36,12 @@ import { getLoop, pageLoopHeld, setLoopOn, useLoop } from './utils/loop';
 import { countLine } from './utils/today';
 import { deleteCards, keepOrphans, orphanCards } from './utils/review';
 import { startClips } from './utils/clips';
-import { setCustomPos } from './utils/storage';
+import { getWatchPrefs, setCustomPos } from './utils/storage';
+import { isAudioRecord } from './utils/desktop';
+import { watchKindIsSegment } from './utils/segmentWatch';
+import { resetHomeNav } from './components/homeNav';
 import { initAutoAddDefault } from './utils/autoAddReview';
+import { initMarkReviewDefault } from './utils/markReviewPref';
 import { subscribeAddArticle, subscribeArticleUpdated } from './utils/importArticle';
 import { subscribeBookChapterUpdated, subscribeImportEpub, subscribeOpenBookChapter } from './utils/importEpub';
 import { isTextOnly } from './utils/mediaKind';
@@ -64,7 +70,7 @@ export default function App() {
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
 
   // Cards left by videos deleted in older versions: ask once whether they go too.
-  useEffect(() => { initAutoAddDefault().catch(console.error); askAboutOrphans().catch(console.error); }, []);
+  useEffect(() => { initAutoAddDefault().catch(console.error); initMarkReviewDefault().catch(console.error); askAboutOrphans().catch(console.error); }, []);
   // Official build only: look for a new version once, quietly (docs/update.md).
   useEffect(() => { const id = setTimeout(() => { checkUpdate(); }, 5000); return () => clearTimeout(id); }, []);
 
@@ -102,6 +108,7 @@ export default function App() {
   const [panel, setPanel] = useState<PanelSession | null>(null);
   const [custom, setCustom] = useState<CustomSession | null>(null);
   const [watching, setWatching] = useState<WatchSession | null>(null); // watch mode's video, its path checked
+  const [watchExitHint, setWatchExitHint] = useState<WatchExitHint | null>(null);
   const [reading, setReading] = useState<ReadSession | null>(null); // the reader's, likewise
   const [listening, setListening] = useState<ListenSession | null>(null); // no picture: listen instead of watch
   const [pictureRecord, setPictureRecord] = useState<VideoRecord | null>(null);
@@ -154,7 +161,7 @@ export default function App() {
   const {
     videoRef, videoSrc, setVideoSrc, isPlaying, volume, playbackSpeed, slowReplay, lineSlowed, speedFlash, progress,
     setIsPlaying, setVolume, setPlaybackSpeed, togglePlay,
-    handleProgressSeek: videoPlayerHandleProgressSeek, handleReplayCurrent,
+    handleProgressSeek: videoPlayerHandleProgressSeek, handleReplayCurrent, playRange, stopRange,
   } = useVideoController({
     subtitles, currentSubtitleIndex, mode, shouldAutoAdvance, learningMode, blurPlaybackMode,
     watch: custom?.watch.size ? custom.watch : null,
@@ -297,38 +304,63 @@ export default function App() {
   const currentSub = subtitles[currentSubtitleIndex];
   const practiceAnchor = currentSub?.startTime ?? videoRef.current?.currentTime ?? 0;
 
+  const handleReplayMarks = useCallback((record: VideoRecord, initialReplay: WatchInitialReplay) => {
+    setWatchExitHint(null);
+    void openPractice(record, record.learningMode ?? LearningMode.DICTATION, { kind: 'watch', initialReplay }).catch(console.error);
+  }, [openPractice]);
+
+  // Learn's direct buttons (docs/stats.md「桌面学习页」): watch / read subtitles without the start panel, and back to Learn after.
+  const handleOpenWay = useCallback((record: VideoRecord, way: 'watch' | 'read', startSec?: number) => {
+    setWatchExitHint(null);
+    const lm = record.learningMode ?? LearningMode.DICTATION;
+    const choice = way === 'watch'
+      ? { kind: 'watch' as const, segment: !isAudioRecord(record) && watchKindIsSegment(record.id) }
+      : { kind: 'read' as const, by: getWatchPrefs().readBy };
+    void openPractice(record, lm, choice, startSec).then(ok => {
+      if (ok && way === 'read') setReading(r => (r && r.record.id === record.id ? { ...r, direct: true } : r));
+    }).catch(console.error);
+  }, [openPractice]);
+
+  const handleWatchExit = (info?: WatchExitInfo) => {
+    const rec = watching?.record;
+    setWatchExitHint(rec && info && info.newMarks > 0 ? { record: rec, count: info.newMarks, session: info.session } : null);
+    setWatching(null);
+    goHome();
+  };
+
   const isLearn = appState === AppState.UPLOAD || appState === AppState.PODCASTS;
   const page = appState === AppState.PICTURE && pictureRecord ? (
     <PicturePage key={pictureRecord.id} record={pictureRecord} onExit={() => { setPictureRecord(null); goHome(); }}
-      onJumpToVideo={(rec, sec) => { void openPractice(rec, rec.learningMode ?? LearningMode.DICTATION, { kind: 'watch' }, sec).catch(console.error); }}
+      onJumpToVideo={(rec, sec) => { void openPractice(rec, rec.learningMode ?? LearningMode.DICTATION, { kind: 'watch', segment: !isAudioRecord(rec) && watchKindIsSegment(rec.id) }, sec).catch(console.error); }}
       onOpenPictureSettings={() => { setPictureRecord(null); openPictureSettings(); }} />
   ) : appState === AppState.WATCH && watching ? (
-    <WatchPage key={watching.record.id} record={watching.record} startSec={watching.startSec} hasReader={!!Reader} hasListen={!!Listen}
-      onSwitchWay={(w, sec) => switchWay(watching.record, w, sec)} onExit={() => { setWatching(null); goHome(); }} />
+    <WatchPage key={watching.record.id} record={watching.record} startSec={watching.startSec} initialReplay={watching.initialReplay} hasReader={!!Reader} hasListen={!!Listen} kept={watching.kept} segment={watching.segment}
+      onSwitchWay={watching.kept ? undefined : (w, sec, opts) => switchWay(watching.record, w, sec, opts)} onExit={handleWatchExit} />
   ) : appState === AppState.LISTEN && listening && Listen ? (
     <Listen key={listening.record.id} record={listening.record} startSec={listening.startSec} hasReader={!!Reader}
-      onSwitchWay={(w, sec) => switchWay(listening.record, w, sec)} onExit={() => { setListening(null); goHome(); }}
+      onSwitchWay={(w, sec, opts) => switchWay(listening.record, w, sec, opts)} onExit={() => { setListening(null); goHome(); }}
       onPractice={() => { setListening(null); goHome(); setPanel({ record: listening.record, lm: listening.lm }); }}
       onOpen={r => { setListening(null); goHome(); handleResume(r); }} />
   ) : appState === AppState.READ && reading && Reader ? (
-    // Done reading: text-only articles return directly to Home; media items return to pick practice.
-    <Reader key={reading.record.id} record={reading.record} by={reading.by} startSec={reading.startSec} hasListen={!!Listen}
-      onSwitchWay={(w, sec) => switchWay(reading.record, w, sec)}
+    // Direct reading goes back to its entry. Keep the practice picker for panel launches.
+    <Reader key={reading.record.id} record={reading.record} by={reading.by} direct={reading.direct} startSec={reading.startSec} hasListen={!!Listen} keptSound={reading.kept}
+      onSwitchWay={reading.kept ? undefined : (w, sec, opts) => switchWay(reading.record, w, sec, opts)}
       onExit={n => {
         const rec = reading.record;
-        const skipPanel = isTextOnly(rec) || !!reading.audioMissing;
+        const skipPanel = isTextOnly(rec) || !!reading.audioMissing || !!reading.direct || !!reading.kept;
         setReading(null);
         goHome();
         if (!skipPanel) setPanel({ record: rec, lm: reading.lm, read: n });
       }} />
   ) : appState !== AppState.PRACTICE ? (
-    <Shell active={appState} onNav={s => { setSettingsPage(undefined); setSettingsFolds(undefined); setAppState(s); }} hideAdd={isLearn && homeEmpty}
+    <Shell active={appState} onNav={s => { setWatchExitHint(null); resetHomeNav(); setSettingsPage(undefined); setSettingsFolds(undefined); setAppState(s); }} hideAdd={isLearn && homeEmpty}
       onAddLocal={() => { setAppState(AppState.UPLOAD); setAddAsked(true); }}
       onAddPicture={() => { setAppState(AppState.UPLOAD); setPictureAsked(true); }}
       onAddPodcast={PodcastPicker ? () => { setAppState(AppState.UPLOAD); setPodcastAsked(true); } : undefined}>
       {appState === AppState.SETTINGS ? <Settings initialPage={settingsPage} initialFolds={settingsFolds} /> :
        appState === AppState.LIBRARY || appState === AppState.CARDS ? <ReviewPage initialDeck={appState === AppState.CARDS ? 'word' : 'line'} onResume={handleResume} onOpenSettings={() => { setSettingsPage('ai'); setSettingsFolds(undefined); setAppState(AppState.SETTINGS); }} /> :
-       <Home onResume={handleResume} onOtherWay={otherWay} onEmptyChange={setHomeEmpty}
+       <Home onResume={(r, m, p) => { setWatchExitHint(null); return handleResume(r, m, p); }} onReplayMarks={handleReplayMarks} onOpenWay={handleOpenWay} onOtherWay={otherWay} onEmptyChange={setHomeEmpty}
+         exitHint={watchExitHint} onDismissExitHint={() => setWatchExitHint(null)}
          addAsked={addAsked} onAddHandled={() => setAddAsked(false)}
          podcastAsked={podcastAsked} onPodcastHandled={() => setPodcastAsked(false)}
          articleAsked={articleAsked} onArticleHandled={() => setArticleAsked(false)}
@@ -354,6 +386,7 @@ export default function App() {
         }),
         onToggleSavedList: setShowSavedList, onTogglePlay: unlessRecording(togglePlayOrStep),
         onReplayCurrent: unlessRecording(replayCurrent), onToggleLoop: unlessRecording(toggleLoop),
+        onPlayRange: (from: number, to: number) => (recording ? null : playRange(from, to)), onStopRange: stopRange,
         onSetStepReplay: setStepReplay, onSkip: unlessRecording(handleSkip), onProgressSeek: unlessRecording(handleProgressSeek),
         onToggleSaveCurrent: toggleSaveCurrent, onAddToAnki: handleAddToAnki, onWordToAnki: handleWordToAnki,
         onNextSection: unlessRecording(handleNextSectionClick), onStopAfterSection: stopAfterSection,
@@ -361,7 +394,7 @@ export default function App() {
         onInputComplete: handleInputComplete, onStartInput: () => { if (mode === PracticeMode.LISTENING) setMode(PracticeMode.INPUT); },
         onContinue: unlessRecording(handleContinue), onDeleteSavedItem: deleteSavedItem, onJumpToSaved: unlessRecording(jumpToSaved),
         onSetBlurPlaybackMode: setBlurPlaybackMode,
-        onSwitchWay: practiceRecord ? unlessRecording(w => switchWay(practiceRecord, w, practiceAnchor)) : undefined,
+        onSwitchWay: practiceRecord ? unlessRecording((w, opts) => switchWay(practiceRecord, w, practiceAnchor, opts)) : undefined,
       }}
     >
       <Studio />

@@ -14,7 +14,7 @@ import { JA_PHRASES, JA_PHRASE_LIST, JA_SPELLING } from './jaPhrases';
 export const hasKana = (text: string) => /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text);
 
 export type JaGroup = { value: string; reading?: string; punct: boolean };
-type Morph = { s: string; at: number; pos: string; d1: string; base: string; reading?: string; punct: boolean };
+export type Morph = { s: string; at: number; pos: string; d1: string; base: string; reading?: string; punct: boolean };
 
 // --- State shared by every screen: dictionary, AI cut points, a version to re-render on ---
 
@@ -152,9 +152,6 @@ const KATAKANA = /^[\p{Script=Katakana}ー]+$/u;
 const sticks = (m: Morph, prev: Morph) =>
   m.pos === '助詞' || m.pos === '助動詞' || m.d1 === '接尾' || m.d1 === '非自立' || prev.pos === '接頭詞' ||
   (m.pos === '名詞' && prev.pos === '名詞' && KATAKANA.test(m.s) && KATAKANA.test(prev.s));
-
-// Word morphs only (punctuation left out): the list the AI numbers.
-export const jaWordMorphs = (text: string) => jaMorphs(text)?.filter(m => !m.punct) ?? null;
 
 // Char offset of each group's first morph, by the default rule; a set phrase
 // (jaPhrases.ts) that starts and ends on morph edges is one group of its own.
