@@ -17,7 +17,7 @@ const MEDIA_ORPHAN_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 const TMP_ORPHAN_AGE: Duration = Duration::from_secs(60 * 60);
 const EMIT_INTERVAL: Duration = Duration::from_secs(1);
 
-const CACHE_KINDS: [&str; 12] = [
+const CACHE_KINDS: [&str; 13] = [
   "srt",
   "words",
   "cloze",
@@ -29,7 +29,7 @@ const CACHE_KINDS: [&str; 12] = [
   "phrases",
   "phrasework",
   "topics",
-  "pitch",
+  "pitch", "align",
 ];
 
 #[derive(Clone, serde::Serialize)]

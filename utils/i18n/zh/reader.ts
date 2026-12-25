@@ -82,6 +82,7 @@ export const zhReader: Record<keyof typeof enReader, string> = {
   'reader.hideTrans': '收起中文',
   'reader.lookedMarks': '标出查过的词',
   'reader.phraseMarks': '词组标注',
+  'reader.stepPlay': '切换上下句时自动播放原声',
   'reader.autoClip': '查词时放这句',
   'reader.kana': '假名',
   'reader.jumpSection': '跳到',

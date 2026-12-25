@@ -9,7 +9,7 @@ import { loadWords } from '../utils/wordTimes';
 
 type Controls = {
   id: string; track: PitchTrack | null; show: boolean; loading: boolean;
-  open: () => void; toggle: () => void;
+  videoPath?: string; open: (line?: Subtitle) => void; toggle: () => void;
 };
 export const PitchContext = createContext<Controls | null>(null);
 export function PitchButton() {
@@ -25,7 +25,7 @@ export function PitchButton() {
       onClick={e => { e.currentTarget.blur(); ctx.toggle(); }}>
       {ctx.loading ? <Loader2 size={17} className="animate-spin" /> : <AudioLines size={17} />}
     </button>
-    <button type="button" title={more} aria-label={more} className="py-2 pr-1.5 pl-0.5" onClick={ctx.open}><ChevronDown size={13}/></button>
+    <button type="button" title={more} aria-label={more} className="py-2 pr-1.5 pl-0.5" onClick={() => ctx.open()}><ChevronDown size={13}/></button>
   </div>;
 }
 
@@ -42,7 +42,9 @@ export function PitchProvider({ id, lines, videoPath, blocked, children }: {
   const requested = useRef(false);
   const revision = useMemo(() => pitchRevision(lines), [lines]);
   const track = cache?.id === id && (cache.track?.source !== 'ai' || cache.track.revision === revision) ? cache.track : null;
-  const open = () => { setError(''); dialog.current?.showModal(); };
+  const [selected, selectLine] = useState<Subtitle>();
+  const [notice, setNotice] = useState('');
+  const open = (line?: Subtitle) => { selectLine(line); setNotice(''); setError(''); dialog.current?.showModal(); };
   const toggle = () => {
     requested.current = !show;
     setPitch('show', !show);
@@ -76,6 +78,25 @@ export function PitchProvider({ id, lines, videoPath, blocked, children }: {
     return () => window.removeEventListener('keydown', key, true);
   });
 
+  const align = async (line?: Subtitle) => {
+    if (!videoPath || task.current) return;
+    const job = new AbortController();
+    task.current = job;
+    setError(''); setNotice('');
+    setProgress(zh ? '正在本地对齐英文词位…' : 'Aligning English locally…');
+    try {
+      const { fillAlignment } = await import('../utils/alignWords');
+      const {updated, skipped} = await fillAlignment(id,videoPath,line ? [line] : lines,job.signal,!!line);
+      if (job.signal.aborted) return;
+      setNotice(updated || skipped
+        ? (zh ? `已对齐 ${updated} 句，${skipped} 句无法确认，保留原词位或估算。` : `Aligned ${updated} lines. Unchanged: ${skipped}.`)
+        : (zh ? '已有可用词位，无需补齐。' : 'All lines already have timings.'));
+    } catch {
+      if (!job.signal.aborted) setError(zh ? '对齐失败，请检查本地媒体、英文模型和解码工具。' : 'Check the local media, English model and decoder.');
+    } finally {
+      if (task.current === job) { task.current = null; setProgress(''); }
+    }
+  };
   const generate = async (ai: boolean) => {
     if (task.current) return;
     const job = new AbortController();
@@ -108,13 +129,13 @@ export function PitchProvider({ id, lines, videoPath, blocked, children }: {
   };
   const close = () => {
     task.current?.abort();
-    if (!track) setPitch('show', false);
+    if (!track && !notice) setPitch('show', false);
     dialog.current?.close();
   };
-  return <PitchContext.Provider value={{ id, track, show, loading: !!progress, toggle, open }}>
+  return <PitchContext.Provider value={{ id, videoPath, track, show, loading: !!progress, toggle, open }}>
     {children}
     <dialog aria-label={zh ? '生成音调轨' : 'Generate pitch track'} ref={dialog} onCancel={close} onKeyDown={e => e.stopPropagation()}
-      className="m-auto p-5 w-[min(400px,90vw)] rounded-2xl bg-page text-ink shadow-xl backdrop:bg-black/50 text-left">
+      className="m-auto p-5 w-[min(400px,90vw)] rounded-2xl bg-page text-ink shadow-xl backdrop:bg-black/50 text-left max-h-[88vh] overflow-y-auto">
       <div className="flex items-center justify-between font-semibold mb-3">
         {zh ? '生成音调轨' : 'Generate pitch track'}
         <button onClick={close} aria-label={zh ? '关闭' : 'Close'}><X size={18}/></button>
@@ -133,6 +154,14 @@ export function PitchProvider({ id, lines, videoPath, blocked, children }: {
         {zh ? '用 AI 预测文字语调' : 'Predict intonation from text'}
         <span className="block text-xs mt-1 text-mute">{zh ? '将全文发送给配置的口语 AI，可能产生费用。结果是示范语调，不代表实测原声。' : 'Sends all text to your speaking AI. Charges may apply. This is a prediction.'}</span>
       </button>
+      {videoPath && <div className="mt-2 rounded-xl border border-line p-3">
+        <div className="text-xs text-mute">{zh ? '英文词位 · 本地对齐，无需重新转录。无法确认的句子会跳过。' : 'Local English alignment. Uncertain sentences are skipped.'}</div>
+        <div className="flex gap-4 mt-2 text-sm text-accent">
+          <button disabled={!!progress || !lines.length} onClick={() => void align()}>{zh ? '补齐全篇精准词位' : 'Fill missing timings'}</button>
+          {selected && <button disabled={!!progress} onClick={() => void align(selected)}>{zh ? '重新对齐当前句' : 'Realign this line'}</button>}
+        </div>
+        {notice && <p role="status" className="text-xs mt-2">{notice}</p>}
+      </div>}
       {progress && <div className="flex justify-between mt-3 text-sm"><span>{progress}</span><button onClick={close}>{zh ? '取消' : 'Cancel'}</button></div>}
       {error && <p role="alert" className="mt-3 text-sm text-accent">{error}</p>}
       {show && <button className="mt-4 text-sm text-mute" onClick={() => { setPitch('show', false); close(); }}>{zh ? '隐藏音调轨' : 'Hide pitch track'}</button>}

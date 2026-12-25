@@ -135,6 +135,13 @@ export const ACTIONS: Def[] = [
 
   { ...reader('shadow', k('KeyM'), 'keys.shadow'), live: getShadowing },
   reader('play', k('Space'), 'keys.readerPlay'),
+  reader('playFrom', k('KeyR'), 'keys.readerFrom'),
+  reader('replayLine', k('KeyR', false, true), 'keys.readerReplay'),
+  reader('prevLine', k('ArrowUp'), 'keys.prev'),
+  reader('nextLine', k('ArrowDown'), 'keys.next'),
+  reader('prevWord', k('ArrowLeft'), 'keys.readerPrevWord'),
+  reader('nextWord', k('ArrowRight'), 'keys.readerNextWord'),
+  reader('loop', k('KeyL'), 'keys.readerLoop'),
   reader('close', k('Escape'), 'keys.closeReader'),
 ];
 

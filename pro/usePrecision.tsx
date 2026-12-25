@@ -3,7 +3,7 @@ import type { Subtitle } from '../types';
 import { useLang } from '../utils/i18n';
 import { keyLabel, matches } from '../utils/shortcuts';
 import { sentenceParts } from '../utils/textTokenizer';
-import { loadWords } from '../utils/wordTimes';
+import { loadWords, useWordsVersion } from '../utils/wordTimes';
 import type { Word } from '../utils/resegment';
 import { lineFrom } from '../utils/lineLead';
 import { adjustStart, playbackAnchor } from '../utils/playbackAnchor';
@@ -15,6 +15,7 @@ export function usePrecision(id: string, enabled: boolean, visible: boolean, act
   lookup: (word: string, line: Subtitle, at?: number) => void, play: PrecisionPlay, stop: () => void) {
   const zh = useLang() === 'zh';
   const [choice, setChoice] = useState<Choice | null>(null);
+  const wordVersion = useWordsVersion(id);
   const [timings, setTimings] = useState<{id: string; words: Word[] | null}>();
   const [manual, setManual] = useState<number | null>(null);
   const [mode, setMode] = useState<'from' | 'range' | 'loop' | null>(null);
@@ -28,7 +29,7 @@ export function usePrecision(id: string, enabled: boolean, visible: boolean, act
     let valid = true;
     loadWords(id).then(words => { if (valid) setTimings({ id, words }); });
     return () => { valid = false; };
-  }, [enabled, id, choice]);
+  }, [enabled, id, choice, wordVersion]);
   const spot = useMemo(() => enabled && choice && timings?.id === id
     ? playbackAnchor(choice.line, choice.word, choice.at, timings.words) : null, [enabled, choice, timings, id]);
   useEffect(() => {

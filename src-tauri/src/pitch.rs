@@ -144,7 +144,7 @@ pub(crate) fn analyze(wav: &Path) -> Result<String, String> {
 
 // A distinct job ID isolates cancellation from any import of the same video.
 // Use the same serial queue so each native decoder has its own killable turn.
-fn job_id(job: &str) -> Result<String, String> {
+pub(crate) fn job_id(job: &str) -> Result<String, String> {
   let id = uuid::Uuid::parse_str(job).map_err(|_| "pitch:bad job".to_owned())?;
   Ok(format!("pitch:{id}"))
 }

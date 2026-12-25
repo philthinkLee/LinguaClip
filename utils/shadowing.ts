@@ -16,7 +16,7 @@ export interface SilenceDetectorConfig { speechThreshold?: number; silenceThresh
 export interface SilenceDetectorState { speechDetected: boolean; speechMs: number; silenceMs: number; elapsedMs: number; }
 export interface RecognizedWord { word: string; start?: number; end?: number; }
 export interface AlignedToken { text: string; isWord: boolean; missed: boolean; matchedWord?: string; start?: number; end?: number; }
-export interface ShadowAlignment { tokens: AlignedToken[]; missedWords: string[]; recognizedText: string; }
+export interface ShadowAlignment { heard?: RecognizedWord[]; tokens: AlignedToken[]; missedWords: string[]; recognizedText: string; }
 export type RhythmInput = number[] | { start: number; end: number; weight?: number }[];
 
 // Step 1: post-line pause gap = clamp(1.2 * duration, 2s, 15s).

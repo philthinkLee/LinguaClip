@@ -69,6 +69,7 @@ const ReaderLine: React.FC<{
   looked: Set<string>;
   markLooked?: boolean; // underline the words looked up (reader: the「标出查过的词」switch; listening: always)
   playing: boolean;
+  focusWord?: { at: number; end: number };
   saved: boolean;
   hasTrans: boolean; // AI set up, or ready-made / cached translations exist
   canTranslate?: boolean; // optional override for whether AI translation is configured
@@ -91,7 +92,7 @@ const ReaderLine: React.FC<{
   onAskTutor?: (line: Subtitle) => void;
   onEditLine?: (line: Subtitle) => void;
 }> = ({
-  line, ja, jaVersion, kana, looked, markLooked = true, playing, saved, hasTrans, canTranslate, transOpen, transText, transPending,
+  line, ja, jaVersion, kana, looked, markLooked = true, playing, focusWord, saved, hasTrans, canTranslate, transOpen, transText, transPending,
   onWord, onPhrase, onListen, onView, onTrans, onSave, onPick, marks,
   simplifyOpen, simplifiedText, simplifyPending, simplifyFailed, onSimplify, onAskTutor, onEditLine,
 }) => {
@@ -215,6 +216,7 @@ const ReaderLine: React.FC<{
     const fullMark = hitMark && hitMark.from <= g.from && hitMark.to >= g.to ? hitMark : null;
     const fullKey = fullMark ? phraseMarkKey(fullMark.from, fullMark.to) : undefined;
     const pieces = piecesOf(g, Boolean(onPhrase) && !fullMark);
+    const focused = !!focusWord && g.from < focusWord.end && g.to > focusWord.at;
     const seen = markLooked && !!g.key && looked.has(g.key);
     const vMark = vocabMarksOn && g.word ? getVocabMarkKindAutoSync(g.word, ja, lineLang) : null;
     const underlineCls = seen
@@ -236,6 +238,8 @@ const ReaderLine: React.FC<{
         key={gi}
         type="button"
         {...bind(gi)}
+        data-reader-word-at={onPick ? undefined : g.from}
+        data-focused-word={focused || undefined}
         data-phrase-mark={fullKey}
         onMouseEnter={fullKey ? () => setHoverPhraseKey(fullKey) : undefined}
         onMouseLeave={fullKey ? () => setHoverPhraseKey(k => (k === fullKey ? null : k)) : undefined}
@@ -250,7 +254,7 @@ const ReaderLine: React.FC<{
         }}
         title={tip}
         data-vocab-v={vocabMarksOn ? vocabVersion : undefined}
-        className={`inline rounded-md ${fullKey ? '' : 'hover:bg-accent-soft'} ${inSel(gi) ? 'bg-accent-soft' : ''} ${underlineCls}`}
+        className={`inline rounded-md ${focused ? '!bg-amber-300 !text-slate-950' : ''} ${fullKey ? '' : 'hover:bg-accent-soft'} ${inSel(gi) ? 'bg-accent-soft' : ''} ${underlineCls}`}
       >
         {pieces}
       </button>
@@ -356,7 +360,7 @@ const ReaderLine: React.FC<{
       data-line={line.id}
       data-playing={playing || undefined}
       onMouseLeave={() => setHoverPhraseKey(null)}
-      className={`rounded-[3px] box-decoration-clone transition-colors ${playing ? 'bg-accent-soft' : ''}`}
+      className={`rounded-[3px] box-decoration-clone transition-colors ${playing || focusWord ? 'bg-accent-soft' : ''}`}
     >
       {tokens}
       {saved && (

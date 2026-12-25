@@ -306,6 +306,10 @@ pub(super) fn run_import(
     Ok((words, track))
   };
   let (subtitle_text, (words, track)) = extract_and_transcribe(&paths, extract, analyze, crate::import_queue::check)?;
+  // Re-transcription supersedes any local forced alignment of the old audio.
+  if let Err(e) = crate::cache::remove_cache(id.into(), "align".into()) {
+    log::warn!("remove stale alignment for {id}: {e}");
+  }
   let saved = match track {
     Some(text) => crate::cache::write_cache(id.into(), "pitch".into(), text),
     None => crate::cache::remove_cache(id.into(), "pitch".into()),

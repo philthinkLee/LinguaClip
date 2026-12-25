@@ -1,5 +1,17 @@
 {
   "productName": "LinguaClip Lab",
   "identifier": "com.linguaclip.lab",
-  "plugins": { "updater": { "endpoints": [] } }
+  "plugins": {
+    "updater": {
+      "endpoints": []
+    }
+  },
+  "bundle": {
+    "externalBin": [
+      "target/align/lc-align"
+    ],
+    "resources": {
+      "target/align/model/": "alignment/"
+    }
+  }
 }

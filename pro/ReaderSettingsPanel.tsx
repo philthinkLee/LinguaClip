@@ -24,6 +24,7 @@ export interface ReaderSettingsProps {
   phrases: Toggle;
   phraseNote?: React.ReactNode; // under it: the background cap stopped the phrases / they were not saved
   autoClip: Toggle;
+  autoStep?: Toggle;
   kana: Toggle;
   sections: number; // more than one: "go to section n"
   activeSection: number; // -1: all on one page (no section is "the" one)
@@ -42,7 +43,7 @@ const Switch: React.FC<{ label: string; t: NonNullable<Toggle> }> = ({ label, t 
 );
 
 const ReaderSettingsPanel: React.FC<ReaderSettingsProps> = ({
-  open, onOpen, font, onFont, width, onWidth, trans, looked, phrases, phraseNote, autoClip, kana, sections, activeSection, onSection,
+  open, onOpen, font, onFont, width, onWidth, trans, looked, phrases, phraseNote, autoClip, autoStep, kana, sections, activeSection, onSection,
 }) => {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
@@ -77,6 +78,7 @@ const ReaderSettingsPanel: React.FC<ReaderSettingsProps> = ({
           {looked && <Switch label={t('reader.lookedMarks')} t={looked} />}
           {phrases && <Switch label={t('reader.phraseMarks')} t={phrases} />}
           {phraseNote}
+          {autoStep && <Switch label={t('reader.stepPlay')} t={autoStep} />}
           {autoClip && <Switch label={t('reader.autoClip')} t={autoClip} />}
           {kana && <Switch label={t('reader.kana')} t={kana} />}
           {sections > 1 && (

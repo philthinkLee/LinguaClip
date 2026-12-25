@@ -460,7 +460,7 @@ export function useShadowing(opts: UseShadowingOptions): ShadowingState {
           ? [{ word: transcript.text.trim() }]
           : [];
       const aligned = alignShadowWords(curLine.text, recWords, optsRef.current.lang);
-      setAlignment(aligned);
+      setAlignment({ ...aligned, heard: recWords });
       setRhythmOrig(estimateShadowOrigRhythm(curLine.text, BINS, optsRef.current.timedWords));
       setRhythmUser(normalizeRhythm(recording.envelope, BINS));
       setPhase('diagnosed');

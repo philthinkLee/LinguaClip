@@ -14,13 +14,53 @@ export const WORD_TAIL_SEC = 0.12;
 // Some words come back a few ms long; played as is, that is a click or nothing.
 export const WORD_MIN_SEC = 0.3;
 
+const versions = new Map<string, number>();
+const subscribers = new Set<() => void>();
+export function useWordsVersion(id?: string | null) {
+  const [, update] = useState(0);
+  useEffect(() => {
+    const notify = () => update(n => n + 1);
+    subscribers.add(notify);
+    return () => { subscribers.delete(notify); };
+  }, [id]);
+  return versions.get(id ?? '') ?? 0;
+}
+
+// A separate cache preserves the original ASR data. Overlay complete intervals
+// only, keeping every unaffected timing available to lookup and replay.
+export type AlignmentPatch = { start: number; end: number; words: Word[] };
+export function readPatches(raw: string | null): AlignmentPatch[] {
+  try {
+    const patches: AlignmentPatch[] = JSON.parse(raw ?? '[]');
+    if (!Array.isArray(patches)) return [];
+    return patches.filter(p => p && Number.isFinite(p.start) && Number.isFinite(p.end) &&
+      p.start >= 0 && p.end > p.start && Array.isArray(p.words) && p.words.length &&
+      p.words.every((w,i) => typeof w.w === 'string' && w.w && Number.isFinite(w.from) &&
+        Number.isFinite(w.to) && w.from >= (i ? p.words[i-1].to : p.start) && w.to > w.from && w.to <= p.end))
+      .sort((a,b) => a.start-b.start);
+  } catch { return []; }
+}
+
+export function overlayWords(base: Word[] | null, patches: AlignmentPatch[]) {
+  if (!patches.length) return base;
+  let k = 0;
+  const rest = (base ?? []).filter(w => {
+    const mid = (w.from+w.to)/2;
+    while (k < patches.length && patches[k].end <= mid) k++;
+    return k >= patches.length || patches[k].start > mid;
+  });
+  return rest.concat(patches.flatMap(p => p.words)).sort((a,b) => a.from-b.from);
+}
+
 const loaded = new Map<string, Promise<Word[] | null>>();
 
 // A record's word list, read once per session. Missing or unreadable = null.
 export function loadWords(recordId: string): Promise<Word[] | null> {
   let p = loaded.get(recordId);
   if (!p) {
-    p = readCacheText(recordId, 'words').then(parseWords, () => null);
+    p = Promise.all([readCacheText(recordId, 'words').then(parseWords, () => null),
+      readCacheText(recordId, 'align').then(readPatches, () => [])])
+      .then(([base, patches]) => overlayWords(base, patches));
     loaded.set(recordId, p);
   }
   return p;
@@ -29,17 +69,20 @@ export function loadWords(recordId: string): Promise<Word[] | null> {
 /** Drop the cached word-timing promise after writing fresh `<id>.words.json` (e.g. TTS upgrade). */
 export function invalidateWordsCache(recordId: string): void {
   loaded.delete(recordId);
+  versions.set(recordId, (versions.get(recordId) ?? 0)+1);
+  subscribers.forEach(fn => fn());
 }
 
 // The timed words of one line of a record, ready for DictationLine's timedWords.
 export function useTimedWords(recordId: string | null | undefined, start: number, end: number): Word[] | undefined {
+  const version = useWordsVersion(recordId);
   const [words, setWords] = useState<{ id: string; list: Word[] | null } | null>(null);
   useEffect(() => {
     if (!recordId) return;
     let live = true;
     loadWords(recordId).then(list => { if (live) setWords({ id: recordId, list }); });
     return () => { live = false; };
-  }, [recordId]);
+  }, [recordId, version]);
   return useMemo(() => words && words.id === recordId ? wordsInLine(words.list, start, end) : undefined, [words, recordId, start, end]);
 }
 
@@ -119,4 +162,10 @@ export function playSpan(start: number, end: number, fromRatio = 0, toRatio?: nu
   const from = Math.max(start, at(fromRatio) - WORD_LEAD_SEC);
   const to = Math.min(end, Math.max(from + WORD_MIN_SEC, at(toRatio) + WORD_TAIL_SEC));
   return [Math.max(start, Math.min(from, to - WORD_MIN_SEC)), to];
+}
+
+export function reliableSpans(tokens: string[], near: Word[] | undefined) {
+  const spans = wordSpans(tokens,near);
+  return spans?.length && spans.every(([a,b],i) => Number.isFinite(a+b) && a >= -.08 && b <= 1.08 &&
+    Math.min(1,b) > Math.max(0,a) && (!i || a >= spans[i-1][1])) ? spans : null;
 }

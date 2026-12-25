@@ -80,6 +80,7 @@ export const enReader = {
   'reader.hideTrans': 'Hide translation',
   'reader.lookedMarks': 'Mark words I looked up',
   'reader.phraseMarks': 'Underline phrases',
+  'reader.stepPlay': 'Play on sentence change',
   'reader.autoClip': 'Play the line on lookup',
   'reader.kana': 'Furigana',
   'reader.jumpSection': 'Go to',

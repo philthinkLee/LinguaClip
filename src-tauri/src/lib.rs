@@ -35,6 +35,8 @@ mod keep_audio_trash;
 mod keep_visual;
 mod paths;
 mod pitch;
+mod pitch_pcm;
+mod align_words;
 mod picture;
 mod podcast;
 mod repeat_fix;
@@ -104,8 +106,10 @@ pub fn run() {
       lab_keys::lab_read_keys,
       lab_keys::lab_write_keys,
       import::start_import,
+      pitch_pcm::pitch_pcm,
       pitch::generate_pitch,
       pitch::cancel_pitch,
+      align_words::align_words,
       import::test_asr_file,
       import::cancel_import,
       import::open_youtube_login,

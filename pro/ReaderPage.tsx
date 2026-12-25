@@ -2,6 +2,7 @@ import { ShadowToggle } from '../components/ShadowToggle';
 import { PitchLine } from '../components/PitchLine';
 import { PitchProvider, PitchButton } from '../components/PitchControls';
 import { ShadowingBar, useShadowing } from '../components/ShadowingBar';
+import { useReaderFocus } from './useReaderFocus';
 import { usePrecision } from './usePrecision';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loose, matches } from '../utils/shortcuts';
@@ -112,7 +113,7 @@ const ReaderPage: React.FC<{
   const [lookedMarks, setLookedMarks] = useState(() => getWatchPrefs().lookedMarks);
   const [aaOpen, setAaOpen] = useState(false); // the「Aa 阅读」panel
   const {
-    scroller, noteRef, video, clip, paused, done, playingId, status,
+    scroller, noteRef, video, clip, paused, done, playingId, now, status,
     autoClip, setAutoClipPref,
     topLine, run, lineClip, onListen, onView, playOn, playSection, closePlayer, togglePause, holdForTurn,
     touched, onScroll, jumpTo, scrollToLine, scrollToSection, flushPlace, leaveForWay, vref,
@@ -259,12 +260,13 @@ const ReaderPage: React.FC<{
     onPauseMain: () => { holdForTurn(); stopVoice(); },
     onPlayOriginal: () => { if (shadowLine) listenLine(shadowLine); },
   });
-  const pickShadowLine = (line: Subtitle) => {
-    if (clip && !done) closePlayer();
-    stopVoice();
-    setPickedLine(line.id);
-    showLine(line);
-  };
+  const focus = useReaderFocus({
+    id: record.id, lines, indexOf, line: shadowLine,
+    blocked: shadowBlocked, recorded: !!shadow.recording, locked: shadow.phase === 'recording' || shadow.phase === 'diagnosing' || shadow.playingMine,
+    hasMedia, hasClip: !!clip && !done, looping: !!clip?.repeat && !done, paused, now, run,
+    pick: setPickedLine, stop: closePlayer,
+    show: line => { stopVoice(); showLine(line, true); },
+  });
 
   const hasPhrases = Array.isArray(phrases.state) && phrases.state.length > 0;
 
@@ -275,6 +277,7 @@ const ReaderPage: React.FC<{
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (drill || tutorTarget || editIndex !== null || tocOpen) return; // modal/drawer keeps every key to itself
     if (!summary && !aaOpen && !popoverRef.current && !turn.open && precision.key(e)) return;
+    if (focus.key(e)) return;
     if (loose(e, 'reader.close')) {
       if (def.word !== null || popoverRef.current || aaOpen || summary || clip) e.preventDefault();
       if (def.word !== null) closeDef();
@@ -294,6 +297,7 @@ const ReaderPage: React.FC<{
   }, []);
 
   const fromTop = () => {
+    focus.jump(lines[0]);
     setResumeNote(false);
     clearPopoverOnly();
     if (by === 'section') setSec(0);
@@ -331,6 +335,7 @@ const ReaderPage: React.FC<{
     if (sections.length === 0) return;
     clearPopoverOnly();
     const target = Math.max(0, Math.min(i, sections.length - 1));
+    focus.jump(sections[target].subtitles[0]);
     if (by === 'section') { if (target > activeSec) countReadWords(activeSec); setSec(target); jumpTo(target === 0 ? 0 : sections[target].subtitles[0]?.startTime ?? 0); return; }
     scrollToSection(target);
   };
@@ -338,6 +343,7 @@ const ReaderPage: React.FC<{
   // One sentence of a paragraph; its translation / simplified version open under the paragraph.
   const renderLine = (line: Subtitle) => (
     <ReaderLine key={line.id} line={line} ja={ja} jaVersion={jaVersion} kana={kana} looked={looked} markLooked={lookedMarks}
+      focusWord={shadowLine?.id === line.id ? focus.highlight : undefined}
       playing={playingId === line.id} saved={savedIds.has(line.id)} hasTrans={false} canTranslate={hasAi} transOpen={false} transText={null} transPending={false}
       onWord={onWordClick} onPhrase={onPhrase} onListen={listenLine} onTrans={toggleTrans} onSave={onSave} marks={phrases.marks.get(line.id)} />
   );
@@ -377,33 +383,32 @@ const ReaderPage: React.FC<{
             trans={hasTrans ? { on: allT, set: setAllTrans } : null}
             looked={{ on: lookedMarks, set: setLookedPref }}
             phrases={hasPhrases ? { on: phrases.marksOn, set: phrases.setMarks } : null} phraseNote={<ReaderPhraseNote ep={phrases.ep} />}
+            autoStep={focus.autoStep}
             autoClip={hasMedia ? { on: autoClip, set: setAutoClipPref } : null}
             kana={ja ? { on: kana, set: setKanaPref } : null}
             sections={sections.length} activeSection={by === 'section' ? activeSec : -1} onSection={goSection} />
         </>}
       />
 
-      <PitchLine line={shadowLine} media={vref} shadow={shadow} textOnly={!hasMedia} />
+      <PitchLine {...focus.pitch} line={shadowLine} media={vref} shadow={shadow} textOnly={!hasMedia} />
       {precision.bar}
       {shadow.enabled && shadowLine && (
         <div className="shrink-0 max-h-[33vh] overflow-y-auto px-4 py-1 border-b border-line bg-page">
           <div className="flex items-center gap-2 max-w-2xl mx-auto text-sm mb-1">
             <Btn size="sm" flat square title={t('keys.prev')} disabled={shadowIndex === 0}
-              onClick={() => pickShadowLine(lines[shadowIndex - 1])}>‹</Btn>
+              onClick={() => focus.pitch.onStepLine(-1)}>‹</Btn>
             <button className="min-w-0 flex-1 text-left truncate" title={shadowLine.text}
               onClick={() => showLine(shadowLine)}>{shadowIndex + 1}. {shadowLine.text}</button>
             <Btn size="sm" flat square title={t('transport.nextLine')} disabled={shadowIndex + 1 >= lines.length}
-              onClick={() => pickShadowLine(lines[shadowIndex + 1])}>›</Btn>
+              onClick={() => focus.pitch.onStepLine(1)}>›</Btn>
           </div>
           <ShadowingBar shadow={shadow} variant="sheet" className="mx-auto" noGap
             synthetic={!hasMedia && listenKind(shadowLine) !== 'orig'} />
         </div>
       )}
       <div className="flex-1 min-h-0 flex">
-        <div ref={scroller} onScroll={handleScroll} onClickCapture={e => {
-          const id = (e.target as Element).closest<HTMLElement>('[data-line]')?.dataset.line;
-          if (id && indexOf.has(Number(id))) setPickedLine(Number(id));
-        }} className="flex-1 min-w-0 overflow-y-auto">
+        <div ref={scroller} onScroll={handleScroll} onClickCapture={focus.onClickCapture}
+          onMouseMove={focus.onMouseMove} onMouseLeave={focus.cancelHover} onMouseDown={focus.cancelHover} className="flex-1 min-w-0 overflow-y-auto">
           <div className={`${READER_WIDTH[width]} mx-auto px-8 pt-10 pb-16`}>
           {ja && <div className="mb-4"><JaBanner /></div>}
           {keptSound && !ttsMsg && <div data-kept-note="" className="mb-4 px-4 py-3 card !shadow-none text-[13px] text-mute">{t('reader.keptNote')}</div>}

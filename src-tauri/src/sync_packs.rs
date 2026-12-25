@@ -29,8 +29,8 @@ const MERGE_CLIP_MAX_TOTAL: u64 = 500 * 1024 * 1024;
 const MERGE_PIC_MANIFEST_MAX: u64 = 8 * 1024 * 1024;
 const MERGE_PIC_IMAGE_MAX: u64 = 20 * 1024 * 1024;
 const MERGE_PIC_IMAGES_TOTAL_MAX: u64 = 500 * 1024 * 1024;
-const REKEY_CACHE_KINDS: [&str; 11] = [
-  "words", "cloze", "breakdown", "segments", "levels", "trans", "keywords", "phrases", "phrasework", "topics", "pitch",
+const REKEY_CACHE_KINDS: [&str; 12] = [
+  "words", "cloze", "breakdown", "segments", "levels", "trans", "keywords", "phrases", "phrasework", "topics", "pitch", "align",
 ];
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]

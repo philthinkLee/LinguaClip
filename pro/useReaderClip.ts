@@ -224,7 +224,7 @@ export function useReaderClip({
     : t('reader.clipSection', { n: clip.section! + 1, time: formatTimeCode(now), end: formatTimeCode(clip.to) });
 
   return {
-    scroller, noteRef, video, clip, paused, done, playingId, status,
+    scroller, noteRef, video, clip, paused, done, playingId, now, status,
     autoClip, setAutoClipPref,
     topLine, run, lineClip, onListen, onView, playOn, playSection, closePlayer, togglePause, holdForTurn,
     touched, onScroll, jumpTo, scrollToLine, scrollToSection, flushPlace, leaveForWay,

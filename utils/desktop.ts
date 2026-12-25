@@ -195,7 +195,7 @@ export async function listenDragDrop(handler: DragDropHandler): Promise<Unlisten
 }
 
 // phrasework: phrases found so far, batch by batch (utils/phrasePrep.ts); never synced.
-export type CacheKind = 'words' | 'cloze' | 'breakdown' | 'segments' | 'levels' | 'trans' | 'keywords' | 'phrases' | 'phrasework' | 'topics' | 'pitch';
+export type CacheKind = 'words' | 'cloze' | 'breakdown' | 'segments' | 'levels' | 'trans' | 'keywords' | 'phrases' | 'phrasework' | 'topics' | 'pitch' | 'align';
 
 // ~/Movies/LinguaClip on macOS, ~/Videos/LinguaClip on Windows; must match
 // own_dir() in src-tauri/src/paths.rs.
@@ -244,7 +244,7 @@ export async function cacheFilePaths(id: string): Promise<string[]> {
   return existing(await cachePaths(id));
 }
 
-const cachePaths = (id: string) => Promise.all((['words', 'cloze', 'breakdown', 'segments', 'levels', 'trans', 'keywords', 'phrases', 'phrasework', 'topics', 'pitch'] as const).map(k => cacheFilePath(id, k)));
+const cachePaths = (id: string) => Promise.all((['words', 'cloze', 'breakdown', 'segments', 'levels', 'trans', 'keywords', 'phrases', 'phrasework', 'topics', 'pitch', 'align'] as const).map(k => cacheFilePath(id, k)));
 
 async function existing(paths: string[]): Promise<string[]> {
   const unique = [...new Set(paths)];
