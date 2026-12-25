@@ -5,6 +5,8 @@ import type { Subtitle, VideoRecord } from '../types';
 import type { Source } from '../utils/clips';
 import { Btn } from './ui';
 import { WatchLoopCount, WatchMoreMenu, type WatchMenuProps } from './WatchMenus';
+import { ShadowToggle } from './ShadowToggle';
+import { PitchButton } from './PitchControls';
 import WatchList from './WatchList';
 import WatchSummary, { type Looked } from './WatchSummary';
 import MarkReplayEnd from './MarkReplayEnd';
@@ -167,7 +169,9 @@ export const WatchControls: React.FC<WatchMenuProps & {
             </div>
           )}
         </div>
-        <div className="flex-1 min-w-0 flex items-center justify-end gap-2">
+        <div className="flex-1 min-w-0 flex items-center justify-end gap-0.5 lg:gap-1">
+          <PitchButton />
+          <ShadowToggle blocked={recording} />
           <Btn square size="sm" flat onClick={onToggleList} aria-pressed={prefs.list}
             title={withKey(t('watch.list'), keyOf('list'))} aria-label={t('watch.list')}
             className={`relative ${prefs.list ? '!bg-shade !text-ink' : ''}`}>

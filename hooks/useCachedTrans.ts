@@ -111,6 +111,12 @@ export function useWatchTransHint(opts: {
       return;
     }
     if (!loaded) return;
+    // Partial coverage is expected while Reader or Watch is filling missing lines.
+    const job = getTransJob(recordId);
+    if (job && !job.cancelled) {
+      armedRef.current = false;
+      return;
+    }
     const hint = watchTransHint(cachedTrans, totalLines);
     if (armedRef.current) {
       armedRef.current = false;

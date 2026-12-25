@@ -115,6 +115,8 @@ export const enKeybindings = {
   'keys.way3': 'Blur',
   'keys.way4': 'Dictate',
   'keys.watchTutor': 'Ask AI tutor',
+  'keys.shadowToggle': 'Toggle shadowing',
+  'keys.pitchToggle': 'Toggle pitch track',
   'keys.shadow': 'Shadow record / stop',
   'keys.shadowGap': 'Post-line shadow gap',
 } as const;

@@ -57,5 +57,9 @@ export function useReaderAudio(opts: {
     }
   };
 
-  return { ttsBusy, ttsProg, ttsMsg, setTtsMsg, listenLine, listenKind: keptVoice.kindOf, generateAudio };
+  const stopVoice = () => {
+    if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+    keptVoice.stop();
+  };
+  return { ttsBusy, ttsProg, ttsMsg, setTtsMsg, stopVoice, listenLine, listenKind: keptVoice.kindOf, generateAudio };
 }

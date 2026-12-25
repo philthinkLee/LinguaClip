@@ -24,7 +24,6 @@ const WatchLine: React.FC<{
   videoId: string;
   ja: boolean; // the video is Japanese: words are keyed as the reader keyed them
   text: string;
-  pitch?: React.ReactNode;
   trans?: string | null;
   subs: WatchSubs;
   revealed: boolean;
@@ -34,7 +33,7 @@ const WatchLine: React.FC<{
   onCancel?: () => void; // let go outside the line: nothing looked up
   mark?: { from: number; to: number; hot: boolean; place?: PhrasePlace };
   onPhrase?: (place: PhrasePlace, anchor: AnchorRect) => void;
-}> = ({ videoId, ja, pitch, text, trans, subs, revealed, onReveal, onWord, onPress, onCancel, mark, onPhrase }) => {
+}> = ({ videoId, ja, text, trans, subs, revealed, onReveal, onWord, onPress, onCancel, mark, onPhrase }) => {
   const t = useT();
   const jaVersion = useJaVersion();
   const lookedVersion = useLookedVersion();
@@ -119,7 +118,6 @@ const WatchLine: React.FC<{
   }
   return (
     <div ref={rootRef} className={box} data-lookup-line>
-      {pitch}
       <div>
         {tokens.map((tk, i) => {
           if (tk.type === TokenType.WORD) {

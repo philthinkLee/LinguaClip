@@ -9,6 +9,8 @@ import { LearningMode, BlurPlaybackMode } from '../types';
 import { SPEEDS } from '../utils/speedPref';
 import { SLOW_REPLAY_RATE } from '../utils/studyWays';
 import { useMaskMenu } from './SubtitleMask';
+import { ShadowToggle } from './ShadowToggle';
+import { PitchButton } from './PitchControls';
 import VolumeControl from './VolumeControl';
 import { useFrameSnap } from './FrameSnap';
 import { resolveDictLang } from '../utils/resolveDictLang';
@@ -115,6 +117,8 @@ const Transport: React.FC<{ menuItems: MenuItem[]; menuPanel?: React.ReactNode; 
       </div>
 
       <div className="flex-1 flex justify-end -mr-2">
+        <PitchButton />
+        <ShadowToggle blocked={!keysOn || saved.showSavedList} />
         <Menu up items={items} className="w-[300px]" trigger={(open, toggle) => (
           <Btn square size="sm" flat onClick={toggle} title={t('home.more')} aria-label={t('home.more')} className={open ? '!bg-shade !text-ink' : ''}>
             <MoreHorizontal size={18} />

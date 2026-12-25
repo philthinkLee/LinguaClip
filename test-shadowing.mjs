@@ -773,7 +773,14 @@ assert.ok(manifestSrc.includes('android.permission.RECORD_AUDIO'), 'AndroidManif
 store.clear();
 assert.equal(S.getShadowing(), false, 'getShadowing() defaults to false');
 S.refreshShortcuts();
-const shadowActionIds = S.ACTIONS.filter(a => a.id.includes('shadow')).map(a => a.id);
+// The two shared mode switches remain available even when recording is disabled.
+for (const [toggle, key] of [['dict.shadowToggle', 'KeyS'], ['dict.pitchToggle', 'KeyP']]) {
+  assert.equal(S.getCombo(toggle).code, key);
+  assert.equal(S.getCombo(toggle).shift, true);
+  assert.deepEqual(S.ACTIONS.find(a => a.id === toggle).zones, ['dictOut', 'watch', 'reader']);
+}
+const shadowActionIds = S.ACTIONS.filter(a => a.id.includes('shadow') && a.id !== 'dict.shadowToggle').map(a => a.id);
+assert.ok(shadowActionIds.includes('reader.shadow'));
 assert.ok(shadowActionIds.length >= 2, `shadowing shortcuts defined (${shadowActionIds.join(', ')})`);
 for (const id of shadowActionIds) {
   assert.equal(S.getCombo(id).code, '', `${id} is inactive (empty combo) when shadowing is OFF`);

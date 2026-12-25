@@ -117,6 +117,8 @@ export const zhKeybindings: Record<keyof typeof enKeybindings, string> = {
   'keys.way3': '模糊',
   'keys.way4': '听写',
   'keys.watchTutor': 'AI 接着问',
+  'keys.shadowToggle': '开口说 · 跟读开关',
+  'keys.pitchToggle': '音调轨开关',
   'keys.shadow': '跟读录音 / 停止',
   'keys.shadowGap': '句尾留白跟读',
 } as const;

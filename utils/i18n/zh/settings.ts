@@ -299,7 +299,7 @@ export const zhSettings: Record<keyof typeof enSettings, string> = {
   'settingsAnki.vocabFieldIdx': '第 {n} 字段',
   'settingsAnki.vocabTruncated': '牌组卡片较多，已导入前一批词头。',
   'settingsGeneral.shadowing': '三步跟读练习',
-  'settingsGeneral.shadowingHint': '句尾留白跟读 → 录音对比 → 可选节奏诊断；关掉后入口与快捷键彻底隐藏。',
+  'settingsGeneral.shadowingHint': '句尾留白跟读、录音对比和可选节奏诊断。四种学习模式都可以从麦克风按钮开启或关闭。',
   'settingsGeneral.speakOutput': '学后 3 分钟输出（小结页「说两句」）',
   'settingsGeneral.speakOutputHint': '默认关闭。小结页显示「说两句」，用关键词复述造句。',
   'settingsGeneral.storyStudio': 'AI 素材工坊（用生词编短故事 / 双人播客）',

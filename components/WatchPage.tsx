@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Play } from 'lucide-react';
 import { Subtitle, VideoRecord } from '../types';
 import { Stamp, useToast } from './ui';
-import { PitchLine, usePitchTrack } from './PitchLine';
+import { PitchProvider } from './PitchControls';
+import { PitchLine } from './PitchLine';
 import WatchLine from './WatchLine';
 import WatchMarkToast from './WatchMarkToast';
 import MarkReplayBar, { WatchVideoPane } from './MarkReplayBar';
@@ -69,7 +70,6 @@ const WatchPage: React.FC<WatchProps> = ({ record, startSec, initialReplay, kept
   );
   const lines = useMemo(() => [...parseSRT(liveSubText)].sort((a, b) => a.startTime - b.startTime), [liveSubText]);
   const lineTexts = useMemo(() => lines.map(l => l.text), [lines]);
-  const pitchTrack = usePitchTrack(record.id);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [prefs, setPrefsState] = useState<WatchPrefs>(getWatchPrefs);
   const [speed, setSpeed] = useSpeed('watch');
@@ -168,6 +168,8 @@ const WatchPage: React.FC<WatchProps> = ({ record, startSec, initialReplay, kept
     blocked: clockBlocked || recording || markReplayActiveRef.current || seg.cardOpen, gapBlocked: replayRestoreHold.current,
     clearLoopGap: () => { loop.clearGap(); clearOneShotRef.current(true); }, navRef: shadowNav,
   });
+  // A recording can finish in the gap just after its subtitle disappears.
+  const pitchLine = shown ?? (shadow.enabled && (shadow.recording || shadow.phase === 'recording') ? target : null);
   shadowGapOnRef.current = shadow.enabled && shadow.gapOn;
   shadowRecordingRef.current = shadow.phase === 'recording';
   shadowBlockedRef.current = shadow.phase === 'recording' || shadow.playingMine;
@@ -341,6 +343,7 @@ const WatchPage: React.FC<WatchProps> = ({ record, startSec, initialReplay, kept
   const tapVideo = () => (markReplay.active ? markReplay.togglePlay() : togglePlay());
 
   return (
+    <PitchProvider id={record.id} lines={lines} videoPath={liveRecord.videoPath} blocked={recording || markReplay.active || !!def.word || summary || turn.open}>
     <div className={`fixed inset-0 bg-black select-none ${hideCursor && !markReplay.active ? 'cursor-none' : ''}`} onMouseMove={onMove} onMouseLeave={onLeave}>
       <WatchVideoPane list={prefs.list} pct={listPct}>
       <WatchMedia videoRef={videoRef} path={record.videoPath} kept={kept} title={record.displayName}
@@ -403,13 +406,14 @@ const WatchPage: React.FC<WatchProps> = ({ record, startSec, initialReplay, kept
         />
       ) : (
         <>
-          {shown && (
-            <div data-watch-line className="absolute z-20 inset-x-0 px-6 flex justify-center pointer-events-none [&>*]:pointer-events-auto text-center transition-[bottom] duration-200" style={{ bottom: showBottom ? (shadow.enabled ? 196 : 132) : (shadow.enabled ? 108 : 44) }}>
-              <WatchLine pitch={pitchTrack && <PitchLine track={pitchTrack} start={shown.startTime} end={shown.endTime} media={videoRef} />} key={shown.id} videoId={record.id} ja={dictLang === 'ja'} text={shown.text}
+          {pitchLine && (
+            <div data-watch-line className="absolute z-20 inset-x-0 px-6 flex flex-col gap-1 items-center justify-center pointer-events-none [&>*]:pointer-events-auto text-center transition-[bottom] duration-200" style={{ bottom: showBottom ? (shadow.enabled ? 196 : 132) : (shadow.enabled ? 108 : 44) }}>
+              <PitchLine line={pitchLine} media={videoRef} shadow={shadow} masked={prefs.subs !== 'show' && revealed !== pitchLine.id} />
+              {shown && <WatchLine key={shown.id} videoId={record.id} ja={dictLang === 'ja'} text={shown.text}
                 trans={prefs.watchTrans ? panels.cachedTrans?.[cur.at] ?? null : null}
                 subs={prefs.subs} revealed={revealed === shown.id}
                 onReveal={() => setRevealed(shown.id)} onWord={(w, span) => { light.notePicked(shown, w); if (span) turn.noteDrag(shown, span[0], span[1]); panels.onWord(w, shown); }} onPress={panels.pauseForLookup} onCancel={panels.cancelPress}
-                mark={light.markOf(shown)} onPhrase={light.onPhrase} />
+                mark={light.markOf(shown)} onPhrase={light.onPhrase} />}
             </div>
           )}
           <WatchShadowOverlay shadow={shadow} showBottom={showBottom} hasTarget={!!target} />
@@ -430,7 +434,7 @@ const WatchPage: React.FC<WatchProps> = ({ record, startSec, initialReplay, kept
             isMarked={isMarked} isSessionMarked={isSessionMarked} marks={watchMarks.marks} hasTarget={!!target} loopOn={loop.loopOn} loopTimes={loop.times} full={full}
             onSeek={sec => { playback.resetCondensed(); seek(sec); }} onMark={markCurrent} onReplay={replay} onTogglePlay={togglePlay}
             onToggleLoop={onToggleLoop} onToggleList={toggleList} onToggleFull={toggleFull} prefs={prefs} setPrefs={setPrefs}
-            toggleAutoPause={toggleAutoPause} toggleBilingual={panels.toggleBilingual} speed={speed} setSpeed={setSpeed}
+            toggleAutoPause={toggleAutoPause} toggleBilingual={panels.toggleBilingual} translationSource={{ id: record.id, texts: lineTexts }} speed={speed} setSpeed={setSpeed}
             ankiReady={ankiReady} ankiIdle={ankiStatus === 'idle'} toAnki={toAnki}
             onAskTutor={tutorReady ? panels.openWatchTutor : undefined} onSnap={snap.items.length ? snap.run : undefined}
             phrases={light.toggle} maskItems={maskItems} keyOf={key} legend={legend}
@@ -474,6 +478,7 @@ const WatchPage: React.FC<WatchProps> = ({ record, startSec, initialReplay, kept
         editIndex={editIndex} onSavedEdit={panels.onSavedEdit} onCloseEdit={panels.closeEditLine}
       />
     </div>
+    </PitchProvider>
   );
 };
 

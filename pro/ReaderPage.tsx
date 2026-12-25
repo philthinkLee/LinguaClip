@@ -1,3 +1,7 @@
+import { ShadowToggle } from '../components/ShadowToggle';
+import { PitchLine } from '../components/PitchLine';
+import { PitchProvider, PitchButton } from '../components/PitchControls';
+import { ShadowingBar, useShadowing } from '../components/ShadowingBar';
 import { usePrecision } from './usePrecision';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loose, matches } from '../utils/shortcuts';
@@ -117,7 +121,7 @@ const ReaderPage: React.FC<{
   const keepTop = useKeepTopLine(scroller, width);
 
   // Offline click-to-read fallback for pure text articles & Edge TTS audio upgrade.
-  const { ttsBusy, ttsProg, ttsMsg, setTtsMsg, listenLine, listenKind, generateAudio } = useReaderAudio({
+  const { ttsBusy, ttsProg, ttsMsg, setTtsMsg, stopVoice, listenLine, listenKind, generateAudio } = useReaderAudio({
     record: liveRecord, lineCount: lines.length, dictLang, hasMedia, onListen, kept: keptSound, stopPlayer: closePlayer,
   });
   const { bookGroup, prevChapter, nextChapter } = useBookChapters(liveRecord);
@@ -241,6 +245,27 @@ const ReaderPage: React.FC<{
     turn.noteText(line);
     onWord(word, line);
   }, [closePhrasePopover, onWord, turn]);
+  // Follow playback, then keep its final sentence selected for recording. A tap
+  // selects a sentence even in plain text, where no media clock exists.
+  const [pickedLine, setPickedLine] = useState<number | null>(resumeAt?.id ?? null);
+  useEffect(() => { if (playingId != null) setPickedLine(playingId); }, [playingId]);
+  const shadowIndex = indexOf.get(playingId ?? pickedLine ?? -1) ?? 0;
+  const shadowLine = lines[shadowIndex] ?? null;
+  const shadowBlocked = !!drill || summary || def.word !== null || !!tutorTarget || editIndex !== null ||
+    tocOpen || aaOpen || !!popoverRef.current || turn.open || !shadowLine;
+  const shadow = useShadowing({
+    line: shadowLine, lang: dictLang ?? 'en', playing: !!clip && !done && !paused,
+    blocked: shadowBlocked, shortcutId: 'reader.shadow',
+    onPauseMain: () => { holdForTurn(); stopVoice(); },
+    onPlayOriginal: () => { if (shadowLine) listenLine(shadowLine); },
+  });
+  const pickShadowLine = (line: Subtitle) => {
+    if (clip && !done) closePlayer();
+    stopVoice();
+    setPickedLine(line.id);
+    showLine(line);
+  };
+
   const hasPhrases = Array.isArray(phrases.state) && phrases.state.length > 0;
 
   // --- Keys: Space pauses / resumes the player; Esc closes the definition, phrase popover, summary, then player. ---
@@ -328,6 +353,7 @@ const ReaderPage: React.FC<{
   );
 
   return (
+    <PitchProvider id={record.id} lines={lines} videoPath={hasMedia ? liveRecord.videoPath : undefined} blocked={shadowBlocked}>
     <div className="fixed inset-0 bg-paper flex flex-col" onWheelCapture={touched} onPointerDownCapture={touched} onKeyDownCapture={touched} onTouchStartCapture={touched}>
       <ReaderTopBar
         record={liveRecord}
@@ -337,6 +363,8 @@ const ReaderPage: React.FC<{
         onBack={leave}
         onDone={leave}
         right={<>
+          <PitchButton />
+          <ShadowToggle blocked={shadowBlocked} />
           <BookHeaderControls record={liveRecord} group={bookGroup} prevChapter={prevChapter} nextChapter={nextChapter} onOpenChapter={openChapter} onOpenToc={() => setTocOpen(true)} onStatus={setTtsMsg} />
           {isArticle && !hasMedia && (
             <Btn size="sm" tone="white" disabled={ttsBusy} onClick={() => { generateAudio().catch(console.error); }}>
@@ -355,9 +383,27 @@ const ReaderPage: React.FC<{
         </>}
       />
 
+      <PitchLine line={shadowLine} media={vref} shadow={shadow} textOnly={!hasMedia} />
       {precision.bar}
+      {shadow.enabled && shadowLine && (
+        <div className="shrink-0 max-h-[33vh] overflow-y-auto px-4 py-1 border-b border-line bg-page">
+          <div className="flex items-center gap-2 max-w-2xl mx-auto text-sm mb-1">
+            <Btn size="sm" flat square title={t('keys.prev')} disabled={shadowIndex === 0}
+              onClick={() => pickShadowLine(lines[shadowIndex - 1])}>‹</Btn>
+            <button className="min-w-0 flex-1 text-left truncate" title={shadowLine.text}
+              onClick={() => showLine(shadowLine)}>{shadowIndex + 1}. {shadowLine.text}</button>
+            <Btn size="sm" flat square title={t('transport.nextLine')} disabled={shadowIndex + 1 >= lines.length}
+              onClick={() => pickShadowLine(lines[shadowIndex + 1])}>›</Btn>
+          </div>
+          <ShadowingBar shadow={shadow} variant="sheet" className="mx-auto" noGap
+            synthetic={!hasMedia && listenKind(shadowLine) !== 'orig'} />
+        </div>
+      )}
       <div className="flex-1 min-h-0 flex">
-        <div ref={scroller} onScroll={handleScroll} className="flex-1 min-w-0 overflow-y-auto">
+        <div ref={scroller} onScroll={handleScroll} onClickCapture={e => {
+          const id = (e.target as Element).closest<HTMLElement>('[data-line]')?.dataset.line;
+          if (id && indexOf.has(Number(id))) setPickedLine(Number(id));
+        }} className="flex-1 min-w-0 overflow-y-auto">
           <div className={`${READER_WIDTH[width]} mx-auto px-8 pt-10 pb-16`}>
           {ja && <div className="mb-4"><JaBanner /></div>}
           {keptSound && !ttsMsg && <div data-kept-note="" className="mb-4 px-4 py-3 card !shadow-none text-[13px] text-mute">{t('reader.keptNote')}</div>}
@@ -499,6 +545,7 @@ const ReaderPage: React.FC<{
       )}
       {tocOpen && bookGroup && <BookTocModal group={bookGroup} activeId={liveRecord.id} onSelect={ch => { setTocOpen(false); openChapter(ch); }} onClose={() => setTocOpen(false)} />}
     </div>
+    </PitchProvider>
   );
 };
 

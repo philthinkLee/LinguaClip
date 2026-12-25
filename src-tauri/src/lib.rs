@@ -104,6 +104,8 @@ pub fn run() {
       lab_keys::lab_read_keys,
       lab_keys::lab_write_keys,
       import::start_import,
+      pitch::generate_pitch,
+      pitch::cancel_pitch,
       import::test_asr_file,
       import::cancel_import,
       import::open_youtube_login,

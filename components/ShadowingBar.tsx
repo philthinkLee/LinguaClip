@@ -54,8 +54,9 @@ export const ShadowingBar: React.FC<{
   shadow: ShadowingState;
   variant?: 'sheet' | 'cinema';
   className?: string;
+  synthetic?: boolean;
   noGap?: boolean; // mark replay's own shadowing (docs/relisten.md 2b): no post-line pause there
-}> = ({ shadow, variant = 'sheet', className = '', noGap = false }) => {
+}> = ({ shadow, variant = 'sheet', className = '', synthetic = false, noGap = false }) => {
   const t = useT();
   if (!shadow.enabled) return null;
 
@@ -128,7 +129,7 @@ export const ShadowingBar: React.FC<{
         {(phase === 'ready' || phase === 'diagnosing' || phase === 'diagnosed') && (
           <>
             <Btn type="button" size="sm" flat onClick={shadow.playOriginal}>
-              <Volume2 size={14} /> {t('shadow.original')}
+              <Volume2 size={14} /> {t(synthetic ? 'reader.listenSynth' : 'shadow.original')}
             </Btn>
             <Btn
               type="button"

@@ -1,3 +1,5 @@
+import { PitchProvider } from './PitchControls';
+import { PitchLine } from './PitchLine';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Play, Bookmark, ArrowLeft, Scissors, Repeat, Check, MessageCircleQuestion } from 'lucide-react';
 import { PracticeMode, LearningMode, BlurPlaybackMode, ClozeLevel, type VideoRecord } from '../types';
@@ -306,6 +308,7 @@ const Studio: React.FC = () => {
     ? `${Storage.formatTimeCode(videoRef.current.currentTime)} / ${Storage.formatTimeCode(videoRef.current.duration)}` : '';
 
   return (
+    <PitchProvider id={videoId ?? ""} lines={fullSubtitles} videoPath={practiceRecord?.videoPath} blocked={recording || defOpen || showComplete || showSectionComplete || !!retry || !!tutorTarget}>
     <div className="relative h-full flex flex-col bg-black" onMouseMove={topBar.onMouseMove} onMouseLeave={topBar.onMouseLeave}>
       {/* --- The video fills the top; the back pill floats on it (clear of the Mac's traffic lights) --- */}
       <div className="relative min-h-0 flex items-center justify-center" style={{ flex: `${videoShare} 1 0` }}>
@@ -361,6 +364,7 @@ const Studio: React.FC = () => {
         <div className="flex-1 min-h-0 flex">
         <div className="flex-1 min-w-0 overflow-y-auto px-6 lg:px-24 py-5 flex flex-col">
           <div className="mt-[2vh] w-full max-w-4xl mx-auto flex flex-col items-center gap-4 text-center">
+              <PitchLine line={currentSub} media={videoRef} shadow={shadow} masked={!watching && (isBlur || mode !== PracticeMode.FEEDBACK)} />
               {isJa && <JaBanner />}
               {!currentSub ? (
                 <span className="font-serif italic text-mute text-xl">{t('studio.endOfPart')}</span>
@@ -437,7 +441,7 @@ const Studio: React.FC = () => {
                 </>
               )}
               {(bdActive || isBlur) && offerBtn}
-              {currentSub && !watching && !bdActive && <ShadowingBar shadow={shadow} variant="sheet" />}
+              {currentSub && !bdActive && <ShadowingBar shadow={shadow} variant="sheet" />}
           </div>
         </div>
         {keysPinned && (
@@ -487,6 +491,7 @@ const Studio: React.FC = () => {
         relistenCompare={growth.relistenCompare}
       />
     </div>
+    </PitchProvider>
   );
 };
 

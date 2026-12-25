@@ -3,7 +3,7 @@
 // Step 2: 16kHz WAV recording (same-origin AudioWorklet) + Original vs User A/B compare.
 // Step 3: optional blind-ASR word alignment (missed words only, ZERO 0-100 score) & rhythm overlay.
 // Default OFF (`getShadowing()` === false): zero timers, shortcuts, or mic activity when disabled.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Subtitle } from '../types';
 import type { DictLang } from '../utils/dictionary';
 import type { DictKey } from '../utils/i18n';
@@ -25,7 +25,7 @@ import {
   type ShadowAlignment,
 } from '../utils/shadowing';
 import { matches } from '../utils/shortcuts';
-import { getShadowing } from '../utils/storage';
+import { getShadowing, subscribePracticeConfig } from '../utils/storage';
 import { asrCredential, getTranscribeConfig, type TranscribeConfig } from '../utils/transcribeConfig';
 import { useShadowLoopHold } from './useShadowLoopHold';
 
@@ -38,7 +38,7 @@ export interface UseShadowingOptions {
   playing: boolean;
   blocked?: boolean;
   gapBlocked?: boolean;
-  shortcutId?: 'dict.shadow' | 'watch.shadow';
+  shortcutId?: 'dict.shadow' | 'watch.shadow' | 'reader.shadow';
   gapShortcutId?: 'watch.shadowGap';
   onPauseMain: () => void | Promise<void>;
   onPlayOriginal: () => void;
@@ -55,6 +55,7 @@ export interface ShadowingState {
   liveLevels: number[];
   elapsedMs: number;
   recording: RecordingResult | null;
+  mineAudioRef: { current: HTMLAudioElement | null };
   playingMine: boolean;
   alignment: ShadowAlignment | null;
   rhythmOrig: number[];
@@ -108,7 +109,7 @@ export function resolveDesktopAsr(
 }
 
 export function useShadowing(opts: UseShadowingOptions): ShadowingState {
-  const [enabled] = useState<boolean>(getShadowing);
+  const enabled = useSyncExternalStore(subscribePracticeConfig, getShadowing, getShadowing);
   const [gapOn, setGapOn] = useState(false);
   const [gapLeftMs, setGapLeftMs] = useState(0);
   const [gapTotalMs, setGapTotalMs] = useState(0);
@@ -242,12 +243,16 @@ export function useShadowing(opts: UseShadowingOptions): ShadowingState {
     setPhase('idle');
   }, [cancelAsr, cancelRec, clearGap, revokeBlob]);
 
-  // Reset per line change & clean up all hardware/timers/URLs on unmount.
+  // The mode switch releases all resources once. Disabled players ignore line changes.
+  const activeLineId = enabled ? opts.line?.id : null;
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      wasPlayingRef.current = false;
+      setGapOn(false);
+    }
     gapLineRef.current = null;
     reset();
-  }, [enabled, opts.line?.id, reset]);
+  }, [enabled, activeLineId, reset]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -475,7 +480,7 @@ export function useShadowing(opts: UseShadowingOptions): ShadowingState {
       if (e.repeat || e.isComposing || e.keyCode === 229 || optsRef.current.blocked) return;
       const inField = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
       if (optsRef.current.shortcutId && matches(e, optsRef.current.shortcutId)) {
-        if (optsRef.current.shortcutId.startsWith('watch.') && inField) return;
+        if (optsRef.current.shortcutId !== 'dict.shadow' && inField) return;
         e.preventDefault();
         toggleRec();
         return;
@@ -491,7 +496,7 @@ export function useShadowing(opts: UseShadowingOptions): ShadowingState {
 
   return {
     enabled, gapOn, gapLeftMs, gapTotalMs, phase, liveLevels, elapsedMs,
-    recording, playingMine, alignment, rhythmOrig, rhythmUser, errorKey,
+    recording, mineAudioRef: audioRef, playingMine, alignment, rhythmOrig, rhythmUser, errorKey,
     toggleGap, clearGap, skipGap, startRec, stopRec, cancelRec, toggleRec,
     playMine, stopMine, playOriginal, diagnose, reset,
   };

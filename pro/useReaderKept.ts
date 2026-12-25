@@ -60,5 +60,6 @@ export function useReaderKept(o: {
     return true;
   }, [kindOf, synth]);
 
-  return { kindOf, listen };
+  const stop = useCallback(() => { asked.current++; stopClip(); }, []);
+  return { kindOf, listen, stop };
 }

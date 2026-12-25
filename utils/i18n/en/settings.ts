@@ -297,7 +297,7 @@ export const enSettings = {
   'settingsAnki.vocabFieldIdx': 'Field #{n}',
   'settingsAnki.vocabTruncated': 'Deck is very large; imported the first batch of notes.',
   'settingsGeneral.shadowing': 'Three-step shadowing',
-  'settingsGeneral.shadowingHint': 'Pause gap → record & compare → optional rhythm check; off hides everything.',
+  'settingsGeneral.shadowingHint': 'Pause, record and compare, with optional rhythm checks. Toggle from the microphone button in any study mode.',
   'settingsGeneral.speakOutput': '3-min post-study output ("Say a few lines")',
   'settingsGeneral.speakOutputHint': 'Off by default. Adds "Say a few lines" on summary screens for keyword retelling.',
   'settingsGeneral.storyStudio': 'AI Story Studio (story / dialogue from my words)',

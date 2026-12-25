@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { Btn, Menu, type MenuItem, Seg } from './ui';
 import { useT } from '../utils/i18n';
+import { WatchTranslation } from './WatchTranslation';
 import { LOOP_TIMES, type LoopTimes, setLoopTimes } from '../utils/loop';
 import { SPEEDS } from '../utils/speedPref';
 import type { WatchPrefs, WatchSubs } from '../utils/storage';
@@ -16,6 +17,7 @@ export type WatchMenuProps = {
   setPrefs: (patch: Partial<WatchPrefs>) => void;
   toggleAutoPause: () => void;
   toggleBilingual: () => void;
+  translationSource: { id: string; texts: string[] };
   speed: number;
   setSpeed: (s: number) => void;
   ankiReady: boolean;
@@ -47,7 +49,7 @@ function SwitchRow({ label, checked, toggle, shortcut, hint }: {
 }
 
 export function WatchMoreMenu({
-  prefs, setPrefs, toggleAutoPause, toggleBilingual, speed, setSpeed, ankiReady, ankiIdle, hasTarget,
+  prefs, setPrefs, toggleAutoPause, toggleBilingual, translationSource, speed, setSpeed, ankiReady, ankiIdle, hasTarget,
   toAnki, onAskTutor, onSnap, phrases, maskItems, keyOf, legend, onFinish,
 }: WatchMenuProps) {
   const t = useT();
@@ -106,6 +108,7 @@ export function WatchMoreMenu({
       </>}
       {pane === 'display' && <>
         <SwitchRow label={t('watch.dualSubs')} checked={prefs.watchTrans} toggle={toggleBilingual} hint={t('watch.dualHint')} />
+        <WatchTranslation {...translationSource} enable={() => setPrefs({ watchTrans: true })} />
         {phrases.available && <SwitchRow label={t('phrases.hints')} checked={phrases.on} toggle={() => phrases.set(!phrases.on)} />}
         <SwitchRow label={t('watch.pin')} checked={prefs.pin} toggle={() => setPrefs({ pin: !prefs.pin })} />
       </>}

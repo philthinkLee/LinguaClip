@@ -72,6 +72,9 @@ export const ACTIONS: Def[] = [
   { ...dict('snap', k('KeyX', true, true), 'keys.snapFrame', 'shortcuts.gTools'), live: getPictureWords }, // this frame → a picture-word scene (components/FrameSnap.tsx)
   dict('close', k('Escape'), 'keys.closeDict', 'shortcuts.gTools'),
   // In-place way switching across all four study views (docs/watch.md「页内切换练法」).
+  // Shared playback toggles. Never intercept uppercase letters in dictation blanks.
+  { ...dict('shadowToggle', k('KeyS', false, true), 'keys.shadowToggle', 'shortcuts.gWay', ['dictOut', 'watch', 'reader']), single: true },
+  { ...dict('pitchToggle', k('KeyP', false, true), 'keys.pitchToggle', 'shortcuts.gWay', ['dictOut', 'watch', 'reader']), single: true },
   dict('way1', k('Digit1', true), 'keys.way1', 'shortcuts.gWay', ['dictOut', 'dictBlank', 'watch', 'reader']),
   dict('way2', k('Digit2', true), 'keys.way2', 'shortcuts.gWay', ['dictOut', 'dictBlank', 'watch', 'reader']),
   dict('way3', k('Digit3', true), 'keys.way3', 'shortcuts.gWay', ['dictOut', 'dictBlank', 'watch', 'reader']),
@@ -130,6 +133,7 @@ export const ACTIONS: Def[] = [
   { ...review('mask', k('KeyU', true), 'keys.mask', ['reviewOut', 'reviewBlank']), live: getSubtitleMaskOn },
   review('close', k('Escape'), 'keys.closeReview', ['reviewOut', 'reviewBlank']),
 
+  { ...reader('shadow', k('KeyM'), 'keys.shadow'), live: getShadowing },
   reader('play', k('Space'), 'keys.readerPlay'),
   reader('close', k('Escape'), 'keys.closeReader'),
 ];

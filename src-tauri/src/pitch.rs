@@ -142,9 +142,54 @@ pub(crate) fn analyze(wav: &Path) -> Result<String, String> {
   serde_json::to_string(&Track { step_ms: STEP_MS, hz }).map_err(|e| format!("pitch:{e}"))
 }
 
+// A distinct job ID isolates cancellation from any import of the same video.
+// Use the same serial queue so each native decoder has its own killable turn.
+fn job_id(job: &str) -> Result<String, String> {
+  let id = uuid::Uuid::parse_str(job).map_err(|_| "pitch:bad job".to_owned())?;
+  Ok(format!("pitch:{id}"))
+}
+
+#[tauri::command]
+pub fn cancel_pitch(job: String) -> Result<(), String> {
+  crate::import_queue::cancel(&job_id(&job)?);
+  Ok(())
+}
+
+struct ScratchWav(std::path::PathBuf);
+impl Drop for ScratchWav {
+  fn drop(&mut self) {
+    let _ = std::fs::remove_file(&self.0);
+  }
+}
+
+#[tauri::command]
+pub async fn generate_pitch(job: String, video_path: String) -> Result<String, String> {
+  let ticket = crate::import_queue::reserve(&job_id(&job)?, false)?;
+  tauri::async_runtime::spawn_blocking(move || {
+    let _turn = ticket.wait_turn(|| {})?;
+    let video = Path::new(&video_path);
+    if !video.is_absolute() || !video.is_file() || !crate::convert::plays_natively(video) {
+      return Err("pitch:unsupported local file".into());
+    }
+    let wav = ScratchWav(std::env::temp_dir().join(format!("lc-pitch-{}.wav", uuid::Uuid::new_v4())));
+    crate::import::extract_wav(video, &wav.0, |_| {})?;
+    crate::import_queue::check()?;
+    analyze(&wav.0)
+  })
+  .await
+  .map_err(|e| format!("pitch:{e}"))?
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn pitch_jobs_never_cancel_a_video_import() {
+    let id = uuid::Uuid::new_v4().to_string();
+    assert_eq!(job_id(&id).unwrap(), format!("pitch:{id}"));
+    assert!(job_id("invalid").is_err());
+  }
 
   #[test]
   fn silence_dc_and_short_tail_are_unvoiced() {

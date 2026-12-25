@@ -122,6 +122,10 @@ await build({
       };
       stub(/^react$/, 'react', reactShimSrc);
       stub(/^react\/jsx-runtime$/, 'jsx-runtime', jsxRuntimeSrc);
+      stub(/\/components\/PitchControls$/, 'pitch-controls', 'export const PitchProvider = p => p.children, PitchButton = () => null;');
+      stub(/\/components\/PitchLine$/, 'pitch-line', 'export const PitchLine = () => null;');
+      stub(/\/components\/ShadowToggle$/, 'shadow-toggle', 'export const ShadowToggle = () => null;');
+      stub(/\/components\/ShadowingBar$/, 'shadow-bar', 'export const ShadowingBar = () => null, useShadowing = () => ({enabled:false});');
       stub(/^lucide-react$/, 'lucide', `const I = () => null; export { I as ArrowLeft, I as Loader2, I as Play, I as Volume2, I as X, I as Check, I as Plus, I as ChevronLeft, I as Clapperboard, I as MoreHorizontal, I as Star, I as AudioLines };`);
       stub(/\/desktop$|^@tauri-apps\//, 'desktop', `
         export const readCacheText = async (id, kind) => globalThis.__rfCache.get(id + '.' + kind) ?? null;

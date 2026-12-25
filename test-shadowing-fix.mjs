@@ -340,6 +340,7 @@ try {
 
     // User playback ends naturally -> pageLoopHeld() releases to false.
     const a = audioInstances[audioInstances.length - 1];
+    assert.equal(shadow.mineAudioRef.current, a, 'pitch follows the actual comparison audio');
     a.onended();
     renderAll();
     assert.equal(shadow.playingMine, false);
@@ -362,6 +363,20 @@ try {
     video.currentTime = 2.05;
     video.emit('timeupdate');
     renderAll();
+    await shadow.startRec();
+    renderAll();
+    assert.equal(M.pageLoopHeld(), true, 'held during recording before toggle');
+    store.set('linguaclip_practice_config', JSON.stringify({ shadowing: false }));
+    renderAll();
+    assert.equal(shadow.enabled, false);
+    assert.equal(shadow.phase, 'idle', 'toggling off releases the current recording');
+    assert.equal(shadow.recording, null);
+    assert.equal(shadow.mineAudioRef.current, null);
+    assert.equal(M.pageLoopHeld(), false, 'mode switch releases the loop hold');
+    store.set('linguaclip_practice_config', JSON.stringify({ shadowing: true }));
+    renderAll();
+    assert.equal(shadow.enabled, true);
+    assert.equal(shadow.phase, 'idle', 'enabling does not start the mic');
     await shadow.startRec();
     renderAll();
     assert.equal(M.pageLoopHeld(), true, 'held during recording before unmount');
